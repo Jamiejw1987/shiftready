@@ -1691,7 +1691,6 @@ $$;
 
 -- ================= Sign-in sheets (also in 2026-11-29-signin-sheets.sql) =================
 -- Per-site settings live on the pool (a pool is a site: client name + site postcode).
-alter table public.pools add column if not exists signin_on     boolean not null default false;
 alter table public.pools add column if not exists signin_emails text;     -- comma-separated client addresses
 alter table public.pools add column if not exists signin_name   text;     -- site name printed on the sheet, e.g. "DHL Segro Park"
 
@@ -1736,15 +1735,3 @@ create policy signin_sheets_staff on public.signin_sheets for all to authenticat
 drop policy if exists signin_entries_staff on public.signin_entries;
 create policy signin_entries_staff on public.signin_entries for all to authenticated using (public.is_staff()) with check (public.is_staff());
 
--- Every 10 minutes: send pre-alerts due (2 hours before start) and completed sheets.
-create extension if not exists pg_cron;
-create extension if not exists pg_net with schema extensions;
-select cron.unschedule(jobid) from cron.job where jobname = 'shiftready-signin';
-select cron.schedule(
-  'shiftready-signin',
-  '*/10 * * * *',
-  $$ select net.http_get(
-       url := 'https://shiftready-tan.vercel.app/api/cron/signin',
-       headers := jsonb_build_object('x-cron-key', (select value from public.app_secrets where name = 'cron_key'))
-     ) $$
-);

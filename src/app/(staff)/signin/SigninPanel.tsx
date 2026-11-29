@@ -28,11 +28,10 @@ export async function SigninPanel({ supabase, shift, booked }: { supabase: Supab
     <section className="panel">
       <h2>Sign-in sheet</h2>
       {!pool ? <p className="note">This site gets its settings once someone is booked on a shift here (on its Pools page).</p>
-        : !pool.signin_on || !to.length ? <p className="note">Pre-alerts aren’t switched on for this site. Turn them on and add the client’s usual email on the <Link href={`/pools/${pool.id}`}>site’s Pools page</Link>. You can still check and send the sheet below.</p>
-        : <p className="note" style={{ marginTop: 0 }}>Pre-alert goes automatically to {to.join(', ')} (<Link href={`/pools/${pool.id}`}>change</Link>). You check and send the completed sheet yourself, to whoever you choose.</p>}
+        : <p className="note" style={{ marginTop: 0 }}>Nothing is sent automatically: check each sheet and send it yourself. {to.length ? <>Usual contacts: {to.join(', ')} (<Link href={`/pools/${pool.id}`}>change</Link>).</> : <>Add the client’s usual emails on the <Link href={`/pools/${pool.id}`}>site’s Pools page</Link> so they’re filled in for you.</>}</p>}
       <div className="tablewrap"><table className="cards">
         <tbody>
-          <tr><td><b>Pre-alert</b></td><td>{sheet?.prealert_sent_at ? <span className="pill ok">Sent {fmtDateTime(sheet.prealert_sent_at)}</span> : <span className="pill mute">{pool?.signin_on && to.length ? `Goes ${fmtDateTime(preAt.toISOString())}` : 'Not sent'}</span>}</td></tr>
+          <tr><td><b>Pre-alert</b></td><td>{sheet?.prealert_sent_at ? <span className="pill ok">Sent {fmtDateTime(sheet.prealert_sent_at)}</span> : Date.now() >= preAt.getTime() ? <span className="pill warn">Pre-alert due: check and send</span> : <span className="pill mute">Due {fmtDateTime(preAt.toISOString())}</span>}</td></tr>
           <tr><td><b>On site</b></td><td>{inCount} of {rows.length} signed in · {outCount} signed out</td></tr>
           <tr><td><b>Completed sheet</b></td><td>{sheet?.final_sent_at ? <span className="pill ok">Sent {fmtDateTime(sheet.final_sent_at)}</span> : inCount > 0 && inCount === outCount ? <span className="pill warn">Ready to check and send</span> : <span className="pill mute">Not sent: send it once everyone has signed out</span>}</td></tr>
         </tbody>

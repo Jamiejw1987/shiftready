@@ -1,12 +1,11 @@
 -- ShiftReady: digital sign-in sheets (replaces the paper "Agency Staff (Pre-Alerted) - Booking In/Out Sheet").
--- - 2 hours before a shift starts, the client gets the pre-alert sheet with everyone booked on it (PDF + Excel).
--- - Workers sign in and out on the site supervisor's tablet (/site/signin): signature and time recorded.
--- - When everyone who signed in has signed out, the completed sheet goes to the client (PDF + Excel).
--- Who gets it is set per site on the site's Pools page. Nothing is sent for a site until it's switched on there.
+-- - The sheet fills in as people are booked. 2 hours before the shift, it's flagged "Pre-alert due": the office checks it and sends it.
+-- - Workers sign in and out on the site supervisor's tablet (/site/signin): signature and time recorded. The supervisor can write on walk-ins.
+-- - After the shift, the office checks the completed sheet and sends it (PDF + Excel), choosing who it goes to.
+-- Nothing is ever sent automatically. The client's usual emails are set per site on the site's Pools page.
 -- Run once in Supabase: SQL Editor > New query > paste > Run. Safe to re-run.
 
 -- Per-site settings live on the pool (a pool is a site: client name + site postcode).
-alter table public.pools add column if not exists signin_on     boolean not null default false;
 alter table public.pools add column if not exists signin_emails text;     -- comma-separated client addresses
 alter table public.pools add column if not exists signin_name   text;     -- site name printed on the sheet, e.g. "DHL Segro Park"
 
@@ -51,15 +50,3 @@ create policy signin_sheets_staff on public.signin_sheets for all to authenticat
 drop policy if exists signin_entries_staff on public.signin_entries;
 create policy signin_entries_staff on public.signin_entries for all to authenticated using (public.is_staff()) with check (public.is_staff());
 
--- Every 10 minutes: send pre-alerts due (2 hours before start) and completed sheets.
-create extension if not exists pg_cron;
-create extension if not exists pg_net with schema extensions;
-select cron.unschedule(jobid) from cron.job where jobname = 'shiftready-signin';
-select cron.schedule(
-  'shiftready-signin',
-  '*/10 * * * *',
-  $$ select net.http_get(
-       url := 'https://shiftready-tan.vercel.app/api/cron/signin',
-       headers := jsonb_build_object('x-cron-key', (select value from public.app_secrets where name = 'cron_key'))
-     ) $$
-);

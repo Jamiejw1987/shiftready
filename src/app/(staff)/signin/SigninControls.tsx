@@ -2,26 +2,24 @@
 import { useState, useTransition } from 'react';
 import { saveSigninSettings, sendSigninNow } from './actions';
 
-/** On a site's Pools page: switch sign-in sheets on, who gets them, the site name printed on them. */
-export function SigninSettings({ poolId, on, emails, name, placeholder }: { poolId: string; on: boolean; emails: string; name: string; placeholder: string }) {
-  const [isOn, setOn] = useState(on);
+/** On a site's Pools page: the client's usual emails (filled in when sending) and the site name printed on the sheet. */
+export function SigninSettings({ poolId, emails, name, placeholder }: { poolId: string; emails: string; name: string; placeholder: string }) {
   const [to, setTo] = useState(emails);
   const [nm, setNm] = useState(name);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
   return (
-    <details open={on} style={{ marginTop: 4 }}>
-      <summary style={{ cursor: 'pointer' }}><b>Sign-in sheet</b> {on ? <span className="pill ok">On</span> : <span className="pill mute">Off</span>}</summary>
+    <details open={!!emails} style={{ marginTop: 4 }}>
+      <summary style={{ cursor: 'pointer' }}><b>Sign-in sheet</b> {emails ? <span className="pill ok">Contacts set</span> : <span className="pill mute">No contacts yet</span>}</summary>
       <div className="form" style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 10, maxWidth: 560 }}>
-        <p className="note" style={{ margin: 0 }}>2 hours before each shift here, the client gets the pre-alert sign-in sheet with everyone booked (PDF + Excel). Workers sign in and out on the site tablet (site login). After the shift, the office checks the completed sheet and sends it, choosing who it goes to. These emails are filled in to start with.</p>
-        <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={isOn} onChange={(e) => setOn(e.target.checked)} /> Send the pre-alert automatically for this site</label>
+        <p className="note" style={{ margin: 0 }}>The sheet fills in as people are booked. 2 hours before each shift it’s flagged <b>Pre-alert due</b>: check it and send it. After the shift, check the completed sheet and send it. Nothing is sent automatically. These emails are filled in when you send, and you can change them each time.</p>
         <div className="f"><label className="l" htmlFor="si-to">Client’s usual email(s), separated by commas</label>
           <input id="si-to" value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@client.com, shiftmanager@client.com" /></div>
         <div className="f"><label className="l" htmlFor="si-nm">Site name on the sheet</label>
           <input id="si-nm" value={nm} onChange={(e) => setNm(e.target.value)} placeholder={placeholder} maxLength={80} /></div>
         {msg && <p className={msg.ok ? 'okmsg' : 'err'}>{msg.text}</p>}
         <div><button className="btn blue" disabled={pending} onClick={() => start(async () => {
-          const r = await saveSigninSettings(poolId, { on: isOn, emails: to, name: nm });
+          const r = await saveSigninSettings(poolId, { emails: to, name: nm });
           setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! });
         })}>{pending ? 'Saving…' : 'Save'}</button></div>
       </div>

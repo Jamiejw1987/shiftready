@@ -6,18 +6,17 @@ import { emailList, sendSheet, type SendKind } from '@/lib/signinSheet';
 
 type Result = { ok: boolean; error?: string; message?: string };
 
-/** Sign-in sheet settings for a site (pool): on/off, who gets it, the site name printed on it. */
-export async function saveSigninSettings(poolId: string, p: { on: boolean; emails: string; name: string }): Promise<Result> {
+/** Sign-in sheet settings for a site (pool): the client's usual emails and the site name printed on it. */
+export async function saveSigninSettings(poolId: string, p: { emails: string; name: string }): Promise<Result> {
   const { supabase, profile } = await requireStaff();
   const list = emailList(p.emails);
   const bad = p.emails.split(/[\s,;]+/).filter((e) => e.trim() && !list.includes(e.trim().toLowerCase()));
   if (bad.length) return { ok: false, error: `Check ${bad.length === 1 ? 'this address' : 'these addresses'}: ${bad.join(', ')}` };
-  if (p.on && !list.length) return { ok: false, error: 'Add at least one client email to switch it on.' };
-  const { data, error } = await supabase.from('pools').update({ signin_on: p.on, signin_emails: list.join(', ') || null, signin_name: p.name.trim().slice(0, 80) || null }).eq('id', poolId).select('client,site').maybeSingle();
+  const { data, error } = await supabase.from('pools').update({ signin_emails: list.join(', ') || null, signin_name: p.name.trim().slice(0, 80) || null }).eq('id', poolId).select('client,site').maybeSingle();
   if (error || !data) return { ok: false, error: 'Couldn’t save. Has supabase/2026-11-29-signin-sheets.sql been run in Supabase?' };
-  await audit(supabase, profile.id, 'signin.settings', `Sign-in sheet for ${data.client} ${data.site}: ${p.on ? `on, to ${list.join(', ')}` : 'off'}`);
+  await audit(supabase, profile.id, 'signin.settings', `Sign-in sheet contacts for ${data.client} ${data.site}: ${list.join(', ') || 'none'}`);
   revalidatePath(`/pools/${poolId}`);
-  return { ok: true, message: p.on ? `Saved. Sheets go to ${list.join(', ')}.` : 'Saved. Sign-in sheets are off for this site.' };
+  return { ok: true, message: list.length ? `Saved. ${list.join(', ')} will be filled in when you send a sheet.` : 'Saved.' };
 }
 
 /** Office sends the sheet after checking it, to whoever they choose. */
