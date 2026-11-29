@@ -406,7 +406,7 @@ export async function runMissingAlerts(db: SupabaseClient, now = new Date()) {
     const title = missing.length ? `${where}: ${inCount} of ${booked.length} in, ${missing.length} missing` : `${where}: all ${booked.length} signed in`;
     const list = missing.length > 8 ? `${missing.slice(0, 8).join(', ')} and ${missing.length - 8} more` : missing.join(', ');
     const body = `${missing.length ? `Not in yet: ${list}.` : 'Everyone booked is on site.'}${extra ? ` Plus ${extra} added on site.` : ''}`;
-    if (await pushAdmins(db, 'missing', { title, body, url: `/signin?d=${s.shift_date}`, tag: `missing-${s.id}` })) alerts++;
+    if (await pushAdmins(db, 'missing', { title, body, url: `/signin/${s.id}`, tag: `missing-${s.id}` })) alerts++;
   }
   return { alerts };
 }
