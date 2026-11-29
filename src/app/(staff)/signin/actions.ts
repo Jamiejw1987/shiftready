@@ -20,14 +20,18 @@ export async function saveSigninSettings(poolId: string, p: { on: boolean; email
   return { ok: true, message: p.on ? `Saved. Sheets go to ${list.join(', ')}.` : 'Saved. Sign-in sheets are off for this site.' };
 }
 
-/** Office "send now" from the shift page. */
-export async function sendSigninNow(shiftId: string, kind: SendKind): Promise<Result> {
+/** Office sends the sheet after checking it, to whoever they choose. */
+export async function sendSigninNow(shiftId: string, kind: SendKind, emails: string): Promise<Result> {
   const { supabase, profile } = await requireStaff();
   const { data: s } = await supabase.from('shifts').select('id').eq('id', shiftId).maybeSingle();
   if (!s) return { ok: false, error: 'Not found.' };
-  const r = await sendSheet(createAdminClient(), shiftId, kind);
+  const list = emailList(emails);
+  const bad = emails.split(/[\s,;]+/).filter((e) => e.trim() && !list.includes(e.trim().toLowerCase()));
+  if (bad.length) return { ok: false, error: `Check ${bad.length === 1 ? 'this address' : 'these addresses'}: ${bad.join(', ')}` };
+  if (!list.length) return { ok: false, error: 'Add at least one email address to send it to.' };
+  const r = await sendSheet(createAdminClient(), shiftId, kind, list);
   if (!r.ok) return { ok: false, error: r.error };
-  await audit(supabase, profile.id, `signin.${kind}_manual`, `Sent the ${kind === 'prealert' ? 'pre-alert' : 'completed'} sign-in sheet by hand to ${r.to!.join(', ')}`);
+  await audit(supabase, profile.id, `signin.${kind}_manual`, `Checked and sent the ${kind === 'prealert' ? 'pre-alert' : 'completed'} sign-in sheet to ${r.to!.join(', ')}`);
   revalidatePath(`/shifts/${shiftId}`);
   return { ok: true, message: r.status === 'dry-run' ? 'Email (Postmark) isn’t set up, so nothing was actually sent.' : `Sent to ${r.to!.join(', ')}.` };
 }

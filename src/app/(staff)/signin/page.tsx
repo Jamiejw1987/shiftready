@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { requireStaff } from '@/lib/auth';
 import { fmtDate, fmtDateTime } from '@/lib/format';
-import { ampm, clock, shiftTimes } from '@/lib/signinSheet';
+import { ampm, clock, shiftTimes, poolForShift, emailList } from '@/lib/signinSheet';
+import { SendSigninButton } from './SigninControls';
 import { AutoRefresh } from '../shifts/[id]/BoardActions';
 import { AddToShift } from '../shifts/[id]/AddToShift';
 
@@ -30,13 +31,13 @@ export default async function SigninsPage() {
     ? await Promise.all([
         supabase.from('offers').select('shift_id,temp_id,temps(first_name,last_name)').in('shift_id', ids).eq('status', 'accepted'),
         supabase.from('signin_entries').select('id,name,shift_id,temp_id,in_at,out_at,break_mins,travel').in('shift_id', ids),
-        supabase.from('signin_sheets').select('shift_id,prealert_sent_at,final_sent_at,last_error').in('shift_id', ids),
+        supabase.from('signin_sheets').select('shift_id,prealert_sent_at,final_sent_at,final_to,last_error').in('shift_id', ids),
       ])
     : [{ data: [] }, { data: [], error: null }, { data: [] }];
   const offers = (oRaw ?? []) as unknown as Offer[];
   const allEntries = (eRaw ?? []) as Entry[];
   const entries = new Map(allEntries.filter((e) => e.temp_id).map((e) => [`${e.shift_id}:${e.temp_id}`, e]));
-  const sheet = new Map((sheets ?? []).map((x) => [x.shift_id as string, x as { prealert_sent_at: string | null; final_sent_at: string | null; last_error: string | null }]));
+  const sheet = new Map((sheets ?? []).map((x) => [x.shift_id as string, x as { prealert_sent_at: string | null; final_sent_at: string | null; final_to: string | null; last_error: string | null }]));
   const withPeople = shifts.filter((s) => offers.some((o) => o.shift_id === s.id) || allEntries.some((e) => e.shift_id === s.id));
 
   const state = (s: Shift) => {
@@ -45,13 +46,15 @@ export default async function SigninsPage() {
   };
   const order = { live: 0, upcoming: 1, done: 2 } as const;
   withPeople.sort((a, b) => order[state(a)] - order[state(b)]);
+  // Each site's usual contacts, to start the send box with.
+  const contacts = new Map(await Promise.all(withPeople.map(async (s) => [s.id, emailList((await poolForShift(supabase, s).catch(() => null))?.signin_emails).join(', ')] as const)));
 
   return (
     <>
       <AutoRefresh seconds={15} />
       <section className="panel">
         <h1>Sign-ins</h1>
-        <p className="lede">Each shift’s sign-in sheet as it stands. Names go on as people are booked, and sign in and sign out times appear here as they happen on the site tablet. Updates every 15 seconds.</p>
+        <p className="lede">Each shift’s sign-in sheet as it stands. Names go on as people are booked, and sign in and sign out times appear here as they happen on the site tablet. When everyone has signed out, check the sheet and send it to whoever you choose. Updates every 15 seconds.</p>
         {error && <p className="alert">Run <b>supabase/2026-11-29-signin-sheets.sql</b> in Supabase to switch on sign-in sheets.</p>}
         {!withPeople.length && <p className="note">Nobody is booked on any shift from last night to tomorrow.</p>}
       </section>
@@ -77,7 +80,7 @@ export default async function SigninsPage() {
                 {st === 'live' ? <span className="pill blue">On now</span> : st === 'upcoming' ? <span className="pill mute">Not started</span> : <span className="pill mute">Finished</span>}
                 <span className="pill ok">{ins} in · {outs} out</span>
                 {sh?.prealert_sent_at && <span className="pill mute">Pre-alert sent {fmtDateTime(sh.prealert_sent_at)}</span>}
-                {sh?.final_sent_at && <span className="pill ok">Completed sheet sent</span>}
+                {sh?.final_sent_at ? <span className="pill ok">Completed sheet sent {fmtDateTime(sh.final_sent_at)}</span> : ins > 0 && ins === outs ? <span className="pill warn">Ready to check and send</span> : null}
                 <a className="btn ghost small" href={`/api/signin/${s.id}`} target="_blank" rel="noreferrer">Sheet PDF</a>
               </span>
             </div>
@@ -94,6 +97,7 @@ export default async function SigninsPage() {
                 </tr>
               ))}</tbody>
             </table></div>
+            {ins > 0 && <div style={{ marginTop: 10 }}><SendSigninButton shiftId={s.id} kind="final" emails={contacts.get(s.id) ?? ''} sentTo={sh?.final_to} label={sh?.final_sent_at ? 'Resend completed sheet' : 'Check and send completed sheet'} /></div>}
             {st !== 'done' && (
               <details><summary className="note" style={{ cursor: 'pointer', marginTop: 10 }}>+ Add someone last minute</summary>
                 <AddToShift id={s.id} full={booked >= s.heads} lastMinute />

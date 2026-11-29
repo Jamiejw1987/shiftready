@@ -11,7 +11,7 @@ import { sameClient } from './siteData';
  * Digital sign-in sheets: the client's "Agency Staff (Pre-Alerted) - Booking In/Out Sheet", filled from ShiftReady.
  * - Pre-alert: 2 hours before the shift starts, the names booked on it go to the client (PDF + Excel).
  * - On site, workers sign in and out on the supervisor's tablet (/site/signin).
- * - Completed: once everyone who signed in has signed out, the full sheet goes to the client.
+ * - Completed: once everyone has signed out, the office checks the sheet and sends it, choosing who it goes to.
  * Settings (on/off, who gets it, the site name printed on it) are per site, on the site's pool.
  */
 
@@ -19,7 +19,6 @@ export const AGENCY = 'Staff Selection UK';
 export const TRAVEL = ['Walk', 'Cycle', 'Car', 'Passenger', 'Other'] as const;
 export const DEFAULT_AREA = 'TO BE DEPLOYED ON SITE';
 const PRE_ALERT_MINS = 120;       // pre-alert goes 2 hours before start
-const BACKSTOP_MINS = 180;        // completed sheet goes anyway this long after the end, with whoever hasn't signed out shown blank
 
 type Shift = { id: string; client: string; client_id: string | null; site: string; site_postcode: string; shift_date: string; start_time: string; end_time: string; status: string };
 export type SitePool = { id: string; signin_on: boolean; signin_emails: string | null; signin_name: string | null; site: string; client: string };
@@ -311,12 +310,12 @@ export function fileBase(d: SheetData, kind: SendKind) {
 }
 
 /** Emails the sheet (PDF + Excel) to the site's contacts and records it. */
-export async function sendSheet(db: SupabaseClient, shiftId: string, kind: SendKind): Promise<{ ok: boolean; error?: string; to?: string[]; status?: string }> {
+/** `to` chosen by the office at send time; otherwise the site's contacts. */
+export async function sendSheet(db: SupabaseClient, shiftId: string, kind: SendKind, chosen?: string[]): Promise<{ ok: boolean; error?: string; to?: string[]; status?: string }> {
   const d = await loadSheet(db, shiftId);
   if (!d) return { ok: false, error: 'Shift not found.' };
-  const to = emailList(d.pool?.signin_emails);
-  if (!d.pool) return { ok: false, error: 'Nobody has been booked at this site yet, so it has no site settings. Book someone, then set who gets the sheet on the Pools page.' };
-  if (!to.length) return { ok: false, error: 'No client email set for this site. Add one on the site’s Pools page (Sign-in sheet).' };
+  const to = chosen ? emailList(chosen.join(',')) : emailList(d.pool?.signin_emails);
+  if (!to.length) return { ok: false, error: chosen ? 'Add at least one email address to send it to.' : 'No client email set for this site. Add one on the site’s Pools page (Sign-in sheet).' };
   if (!d.rows.length) return { ok: false, error: 'Nobody is booked on this shift.' };
   const [pdf, xlsx] = await Promise.all([sheetPdf(d), sheetXlsx(d)]);
   const base = fileBase(d, kind);
@@ -365,54 +364,34 @@ async function unclaim(db: SupabaseClient, shiftId: string, kind: SendKind, erro
   await db.from('signin_sheets').update({ [kind === 'prealert' ? 'prealert_sent_at' : 'final_sent_at']: null, last_error: error.slice(0, 500), updated_at: new Date().toISOString() }).eq('shift_id', shiftId);
 }
 
-/** The scheduled job: pre-alerts due, then completed sheets. */
+/**
+ * The scheduled job: pre-alerts due 2 hours before start, to the site's contacts.
+ * The completed sheet is never sent automatically: the office checks it and sends it (choosing who it goes to).
+ */
 export async function runSignin(db: SupabaseClient, now = new Date()) {
   const { today, yesterday } = siteDays();
   const { data: pools } = await db.from('pools').select('id').eq('signin_on', true).limit(1);
-  if (!pools?.length) return { prealerts: 0, finals: 0, skipped: 'No sites switched on' };
+  if (!pools?.length) return { prealerts: 0, skipped: 'No sites switched on' };
   const { data: shifts } = await db.from('shifts').select('id,client,client_id,site,site_postcode,shift_date,start_time,end_time,status').in('shift_date', [yesterday, today, addDay(today)]).neq('status', 'cancelled');
-  const { data: sheets } = (shifts ?? []).length ? await db.from('signin_sheets').select('shift_id,prealert_sent_at,final_sent_at,last_error').in('shift_id', (shifts ?? []).map((s) => s.id)) : { data: [] };
-  const sent = new Map((sheets ?? []).map((x) => [x.shift_id as string, x as { prealert_sent_at: string | null; final_sent_at: string | null; last_error: string | null }]));
-  let prealerts = 0, finals = 0;
+  const { data: sheets } = (shifts ?? []).length ? await db.from('signin_sheets').select('shift_id,prealert_sent_at').in('shift_id', (shifts ?? []).map((s) => s.id)) : { data: [] };
+  const sent = new Set((sheets ?? []).filter((x) => x.prealert_sent_at).map((x) => x.shift_id as string));
+  let prealerts = 0;
   const notes: string[] = [];
   for (const s of (shifts ?? []) as Shift[]) {
-    const st = sent.get(s.id);
-    if (st?.final_sent_at) continue;
+    if (sent.has(s.id)) continue;
     const { start, end } = shiftTimes(s);
     const t = now.getTime();
-    const preDue = !st?.prealert_sent_at && t >= start.getTime() - PRE_ALERT_MINS * 6e4 && t < end.getTime();
-    const mayFinal = t >= end.getTime() - 60 * 6e4;
-    if (!preDue && !mayFinal) continue;
+    if (t < start.getTime() - PRE_ALERT_MINS * 6e4 || t >= end.getTime()) continue;
     const pool = await poolForShift(db, s);
     if (!pool?.signin_on || !emailList(pool.signin_emails).length) continue;
-
-    if (preDue) {
-      const { count } = await db.from('offers').select('id', { count: 'exact', head: true }).eq('shift_id', s.id).eq('status', 'accepted');
-      if (count && (await claim(db, s.id, 'prealert'))) {
-        const r = await sendSheet(db, s.id, 'prealert');
-        if (r.ok) prealerts++; else { await unclaim(db, s.id, 'prealert', r.error ?? 'Failed'); notes.push(`${s.id}: ${r.error}`); }
-      }
-    }
-    if (mayFinal) {
-      const { data: ents } = await db.from('signin_entries').select('in_at,out_at').eq('shift_id', s.id).not('in_at', 'is', null);
-      const signedIn = ents ?? [];
-      if (!signedIn.length) {
-        // Nobody used the tablet: don't send the client a sheet showing everyone missing. Flag it once for the office.
-        if (t >= end.getTime() + BACKSTOP_MINS * 6e4 && !st?.last_error?.startsWith('Nobody signed in')) {
-          await db.from('signin_sheets').upsert({ shift_id: s.id, last_error: 'Nobody signed in on the tablet, so the completed sheet wasn’t sent. Send it from here once it’s sorted.', updated_at: now.toISOString() }, { onConflict: 'shift_id' });
-        }
-        continue;
-      }
-      const allOut = signedIn.every((e) => e.out_at);
-      if ((allOut || t >= end.getTime() + BACKSTOP_MINS * 6e4) && (await claim(db, s.id, 'final'))) {
-        const r = await sendSheet(db, s.id, 'final');
-        if (r.ok) finals++; else { await unclaim(db, s.id, 'final', r.error ?? 'Failed'); notes.push(`${s.id}: ${r.error}`); }
-      }
+    const { count } = await db.from('offers').select('id', { count: 'exact', head: true }).eq('shift_id', s.id).eq('status', 'accepted');
+    if (count && (await claim(db, s.id, 'prealert'))) {
+      const r = await sendSheet(db, s.id, 'prealert');
+      if (r.ok) prealerts++; else { await unclaim(db, s.id, 'prealert', r.error ?? 'Failed'); notes.push(`${s.id}: ${r.error}`); }
     }
   }
-  return { prealerts, finals, notes };
+  return { prealerts, notes };
 }
-
 // ---------- site supervisor ----------
 
 /** Shifts a supervisor can run the sign-in sheet for: today's, plus last night's if it ran past midnight. */

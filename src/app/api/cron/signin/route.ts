@@ -8,7 +8,7 @@ export const maxDuration = 60;
 /**
  * Called every 10 minutes by the database (pg_cron). Sign-in sheets for sites that have them switched on:
  * - 2 hours before a shift starts: the pre-alert sheet with everyone booked goes to the client.
- * - Once everyone who signed in on the tablet has signed out (or 3 hours after the end): the completed sheet goes.
+ * The completed sheet is never sent from here: the office checks it and sends it.
  */
 export async function GET(req: NextRequest) {
   const db = createAdminClient();
