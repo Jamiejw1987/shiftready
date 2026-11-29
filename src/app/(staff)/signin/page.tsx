@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { requireStaff } from '@/lib/auth';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { ampm, clock, shiftTimes, poolForShift, emailList, PRE_ALERT_MINS } from '@/lib/signinSheet';
-import { SendSigninButton, EditEntry } from './SigninControls';
+import { SendSigninButton, EditEntry, SheetToggle } from './SigninControls';
 import { AutoRefresh } from '../shifts/[id]/BoardActions';
 import { AddToShift } from '../shifts/[id]/AddToShift';
 
@@ -30,6 +30,10 @@ export default async function SigninsPage({ searchParams }: { searchParams: { d?
     .eq('shift_date', date).neq('status', 'cancelled').eq('signin_sheet', true).order('start_time');
   const now = Date.now();
   const shifts = (sRaw ?? []) as Shift[];
+  // That day's shifts without a sheet, so one can be added to a shift that's already made.
+  const { data: noSheetRaw } = await supabase.from('shifts').select('id,client,site,start_time,end_time,heads')
+    .eq('shift_date', date).neq('status', 'cancelled').eq('signin_sheet', false).order('client').order('start_time');
+  const noSheet = (noSheetRaw ?? []) as { id: string; client: string; site: string; start_time: string; end_time: string; heads: number }[];
   const ids = shifts.map((s) => s.id);
   const [{ data: oRaw }, { data: eRaw, error }, { data: sheets }] = ids.length
     ? await Promise.all([
@@ -72,7 +76,20 @@ export default async function SigninsPage({ searchParams }: { searchParams: { d?
         </form>
         <p className="note" style={{ margin: 0 }}><b>{nice(date)}</b>{date === today ? ' (today)' : ''}: {openCount} open · {sentCount} submitted{date === today ? '. Last night’s shifts are under yesterday.' : ''}</p>
         {error && <p className="alert">Run <b>supabase/2026-11-29-signin-sheets.sql</b> in Supabase to switch on sign-in sheets.</p>}
-        {!withPeople.length && <p className="note">No shifts with a sign-in sheet on this day. Tick “Include a sign-in sheet” when you create a shift, or on the shift’s page.</p>}
+        {!withPeople.length && <p className="note">No shifts with a sign-in sheet on this day yet.{noSheet.length ? ' Add one to a shift below.' : ' Tick “Include a sign-in sheet” when you create a shift.'}</p>}
+        {noSheet.length > 0 && (
+          <details open={!withPeople.length} style={{ marginTop: 10 }}>
+            <summary style={{ cursor: 'pointer' }}><b>+ Add a sign-in sheet to a shift already made</b> <span className="note">({noSheet.length} on this day without one)</span></summary>
+            <div className="tablewrap" style={{ marginTop: 8 }}><table className="cards">
+              <tbody>{noSheet.map((x) => (
+                <tr key={x.id}>
+                  <td><b><Link href={`/shifts/${x.id}`}>{x.client} · {x.site}</Link></b><br /><span className="note">{ampm(x.start_time)} to {ampm(x.end_time)} · {x.heads} needed</span></td>
+                  <td style={{ textAlign: 'right' }}><SheetToggle shiftId={x.id} on={false} /></td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          </details>
+        )}
       </section>
 
       {withPeople.map((s, idx) => {
