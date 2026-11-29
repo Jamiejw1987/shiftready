@@ -9,6 +9,9 @@
 alter table public.pools add column if not exists signin_emails text;     -- comma-separated client addresses
 alter table public.pools add column if not exists signin_name   text;     -- site name printed on the sheet, e.g. "DHL Segro Park"
 
+-- Only shifts ticked "Include a sign-in sheet" (usually bigger sites) get one.
+alter table public.shifts add column if not exists signin_sheet boolean not null default false;
+
 -- One per shift: what was sent to the client and when.
 create table if not exists public.signin_sheets (
   shift_id         uuid primary key references public.shifts (id) on delete cascade,
@@ -37,6 +40,8 @@ create table if not exists public.signin_entries (
   out_by      uuid references public.site_supervisors (id) on delete set null,
   break_mins  integer check (break_mins between 0 and 240),
   added_by    uuid references public.site_supervisors (id) on delete set null,
+  edited_by   uuid references public.profiles (id) on delete set null,   -- office corrected a time or break
+  edited_at   timestamptz,
   updated_at  timestamptz not null default now(),
   unique (shift_id, temp_id),
   check (temp_id is not null or coalesce(btrim(name), '') <> '')

@@ -27,6 +27,8 @@ export type SheetRow = {
   /** tempId for booked people, "w:<entry id>" for someone the supervisor added on site by name. */
   key: string; tempId: string | null; addedOnSite: boolean; name: string; weeks: number; workArea: string; travel: string; vehicle: string;
   inSig: string | null; inAt: string | null; outSig: string | null; outAt: string | null; breakMins: number | null;
+  /** Office corrected a time or break: shown with a * on the sheet. */
+  edited: boolean;
 };
 export type SheetData = {
   shift: Shift; pool: SitePool | null; siteName: string; dateLabel: string; shiftLabel: string;
@@ -105,20 +107,20 @@ export async function loadSheet(db: SupabaseClient, shiftId: string): Promise<Sh
 
   const shiftLabel = `${ampm(shift.start_time)} - ${ampm(shift.end_time)}`;
   const rows: SheetRow[] = booked.map((o) => {
-    const e = ent.get(o.temp_id) as { travel?: string; vehicle?: string; work_area?: string; in_sig?: string; in_at?: string; out_sig?: string; out_at?: string; break_mins?: number } | undefined;
+    const e = ent.get(o.temp_id) as { travel?: string; vehicle?: string; work_area?: string; in_sig?: string; in_at?: string; out_sig?: string; out_at?: string; break_mins?: number; edited_at?: string } | undefined;
     const last = lastTravel.get(o.temp_id);
     return {
       key: o.temp_id, tempId: o.temp_id, addedOnSite: false, name: `${o.temps!.first_name} ${o.temps!.last_name}`.trim(),
       weeks: weeks.get(o.temp_id)?.size ?? 0, workArea: e?.work_area || DEFAULT_AREA,
       travel: e?.travel ?? last?.travel ?? '', vehicle: e?.vehicle ?? last?.vehicle ?? '',
-      inSig: e?.in_sig ?? null, inAt: e?.in_at ?? null, outSig: e?.out_sig ?? null, outAt: e?.out_at ?? null, breakMins: e?.break_mins ?? null,
+      inSig: e?.in_sig ?? null, inAt: e?.in_at ?? null, outSig: e?.out_sig ?? null, outAt: e?.out_at ?? null, breakMins: e?.break_mins ?? null, edited: !!e?.edited_at,
     };
   });
   // People the supervisor added on site by name (walk-ins, not booked in ShiftReady).
-  for (const e of allEnt.filter((x) => !x.temp_id) as { id: string; name: string; travel?: string; vehicle?: string; work_area?: string; in_sig?: string; in_at?: string; out_sig?: string; out_at?: string; break_mins?: number }[]) {
+  for (const e of allEnt.filter((x) => !x.temp_id) as { id: string; name: string; travel?: string; vehicle?: string; work_area?: string; in_sig?: string; in_at?: string; out_sig?: string; out_at?: string; break_mins?: number; edited_at?: string }[]) {
     rows.push({
       key: `w:${e.id}`, tempId: null, addedOnSite: true, name: e.name, weeks: 0, workArea: e.work_area || DEFAULT_AREA, travel: e.travel ?? '', vehicle: e.vehicle ?? '',
-      inSig: e.in_sig ?? null, inAt: e.in_at ?? null, outSig: e.out_sig ?? null, outAt: e.out_at ?? null, breakMins: e.break_mins ?? null,
+      inSig: e.in_sig ?? null, inAt: e.in_at ?? null, outSig: e.out_sig ?? null, outAt: e.out_at ?? null, breakMins: e.break_mins ?? null, edited: !!e.edited_at,
     });
   }
   rows.sort((a, b) => Number(a.addedOnSite) - Number(b.addedOnSite) || a.name.localeCompare(b.name));
@@ -205,7 +207,8 @@ export async function sheetPdf(d: SheetData): Promise<Uint8Array> {
     const slice = d.rows.slice(pg * perPage, (pg + 1) * perPage);
     for (let i = 0; i < slice.length; i++) {
       const r = slice[i], n = pg * perPage + i + 1;
-      const vals = [String(n), r.name, String(r.weeks), '', '', r.workArea, d.shiftLabel.replace(/:00/g, '').replace(' - ', '-'), r.travel, r.vehicle, '', clock(r.inAt), '', clock(r.outAt), r.breakMins != null ? `${r.breakMins}m` : ''];
+      const star = r.edited ? '*' : '';
+      const vals = [String(n), r.name, String(r.weeks), '', '', r.workArea, d.shiftLabel.replace(/:00/g, '').replace(' - ', '-'), r.travel, r.vehicle, '', r.inAt ? clock(r.inAt) + star : '', '', r.outAt ? clock(r.outAt) + star : '', r.breakMins != null ? `${r.breakMins}m${star}` : ''];
       x = x0;
       for (let c = 0; c < COLS.length; c++) {
         const w = COLS[c].w;
@@ -224,7 +227,7 @@ export async function sheetPdf(d: SheetData): Promise<Uint8Array> {
       y -= rowH;
     }
     if (!slice.length) p.drawText('Nobody is booked on this shift yet.', { x: x0 + 4, y: y - 18, size: 10, font });
-    p.drawText(`Filled in by ShiftReady (Staff Selection UK). Signatures and times recorded on site at sign in and sign out.`, { x: x0, y: M - 8 + 4, size: 7, font, color: line });
+    p.drawText(`Filled in by ShiftReady (Staff Selection UK). Signatures and times recorded on site at sign in and sign out.${d.rows.some((r) => r.edited) ? ' * Time or break corrected by Staff Selection UK.' : ''}`, { x: x0, y: M - 8 + 4, size: 7, font, color: line });
   }
   return pdf.save();
 }
@@ -277,7 +280,8 @@ export async function sheetXlsx(d: SheetData): Promise<Buffer> {
   d.rows.forEach((r, i) => {
     const n = 9 + i, row = ws.getRow(n);
     row.height = 48;
-    const vals: (string | number)[] = [i + 1, r.name, r.weeks, '', '', r.workArea, rowShift, r.travel, r.vehicle, '', clock(r.inAt), '', clock(r.outAt), r.breakMins != null ? `${r.breakMins} mins` : ''];
+    const star = r.edited ? '*' : '';
+    const vals: (string | number)[] = [i + 1, r.name, r.weeks, '', '', r.workArea, rowShift, r.travel, r.vehicle, '', r.inAt ? clock(r.inAt) + star : '', '', r.outAt ? clock(r.outAt) + star : '', r.breakMins != null ? `${r.breakMins} mins${star}` : ''];
     vals.forEach((v, k) => {
       const c = row.getCell(2 + k);
       c.value = v === '' ? null : v;
@@ -296,6 +300,11 @@ export async function sheetXlsx(d: SheetData): Promise<Buffer> {
     row.height = 48;
     for (let k = 2; k <= 15; k++) row.getCell(k).border = box;
     row.getCell(2).value = d.rows.length + i + 1; row.getCell(2).alignment = { horizontal: 'center', vertical: 'middle' };
+  }
+  if (d.rows.some((r) => r.edited)) {
+    const n = 9 + d.rows.length + 6;
+    ws.getCell(`C${n}`).value = '* Time or break corrected by Staff Selection UK.';
+    ws.getCell(`C${n}`).font = { italic: true, size: 10 };
   }
   ws.views = [{ state: 'frozen', ySplit: 8 }];
   return Buffer.from(await wb.xlsx.writeBuffer());
@@ -358,7 +367,7 @@ export async function sendSheet(db: SupabaseClient, shiftId: string, kind: SendK
 /** Shifts a supervisor can run the sign-in sheet for: today's, plus last night's if it ran past midnight. */
 export async function supervisorShifts(db: SupabaseClient, sup: Supervisor) {
   const { today, yesterday } = siteDays();
-  const { data } = await db.from('shifts').select('id,client,client_id,site,site_postcode,shift_date,start_time,end_time,status').in('shift_date', [yesterday, today]).neq('status', 'cancelled').order('start_time');
+  const { data } = await db.from('shifts').select('id,client,client_id,site,site_postcode,shift_date,start_time,end_time,status').in('shift_date', [yesterday, today]).neq('status', 'cancelled').eq('signin_sheet', true).order('start_time');
   const { data: myClient } = sup.client_id ? await db.from('clients').select('name').eq('id', sup.client_id).maybeSingle() : { data: null };
   const forMe = (s: Shift) => !sup.client_id || s.client_id === sup.client_id || (!s.client_id && sameClient(s.client, myClient?.name));
   return ((data ?? []) as Shift[]).filter((s) => forMe(s) && (s.shift_date === today || s.end_time <= s.start_time));

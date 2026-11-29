@@ -26,6 +26,8 @@ export type ShiftInput = {
   exclude?: string[];
   /** Let temps book themselves, first come first served. Off by default: temps say they're interested and the office confirms them after a call. */
   firstCome?: boolean;
+  /** Build a sign-in sheet for this shift (usually bigger sites). */
+  signinSheet?: boolean;
 };
 
 /** A temp in the "who it goes to" list, before sending. `leftOut`: a consultant unticked them when this shift went out before. */
@@ -150,6 +152,7 @@ export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false
     }], input.noSend ? [] : uuids(input.exclude));
   const shift = inserted?.[0];
   if (error || !shift) return { ok: false, error: 'Couldn’t save the shift. Try again.' };
+  if (input.signinSheet) await supabase.from('shifts').update({ signin_sheet: true }).eq('id', shift.id);
   if (req) {
     const now = new Date().toISOString();
     await supabase.from('client_requests').update({ status: 'acknowledged', acknowledged_by: profile.id, acknowledged_at: now, updated_at: now }).eq('id', req.id).eq('status', 'submitted');
@@ -586,6 +589,7 @@ async function createSeries(supabase: Db, profile: Me, input: ShiftInput, dates:
   };
   const { data: days, error } = await insertShifts(supabase, dates.map((shift_date) => ({ ...base, shift_date })), input.noSend ? [] : uuids(input.exclude));
   if (error || !days?.length) return { ok: false, error: 'Couldn’t save the shifts. Try again.' };
+  if (input.signinSheet) await supabase.from('shifts').update({ signin_sheet: true }).eq('series_id', seriesId);
   if (input.noSend) {
     await audit(supabase, profile.id, 'shift.created', `Created ${base.client} weekly shift (${seriesWhen(days)}) without sending it out`);
     revalidatePath('/shifts');

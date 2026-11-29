@@ -1,6 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
-import { saveSigninSettings, sendSigninNow } from './actions';
+import { useRouter } from 'next/navigation';
+import { saveSigninSettings, sendSigninNow, setSigninSheet, editSigninEntry } from './actions';
 
 /** On a site's Pools page: the client's usual emails (filled in when sending) and the site name printed on the sheet. */
 export function SigninSettings({ poolId, emails, name, placeholder }: { poolId: string; emails: string; name: string; placeholder: string }) {
@@ -47,6 +48,53 @@ export function SendSigninButton({ shiftId, kind, label, emails, sentTo }: { shi
           setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! });
           if (r.ok) setTimeout(() => setOpen(false), 2500);
         })}>{pending ? 'Sending…' : 'Checked: send it'}</button>
+        <button className="btn ghost small" disabled={pending} onClick={() => setOpen(false)}>Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+/** Turn a shift's sign-in sheet on or off. */
+export function SheetToggle({ shiftId, on }: { shiftId: string; on: boolean }) {
+  const router = useRouter();
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  return (
+    <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 4 }}>
+      <button className={`btn small ${on ? 'ghost' : 'blue'}`} disabled={pending} onClick={() => start(async () => {
+        const r = await setSigninSheet(shiftId, !on);
+        setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! });
+        if (r.ok) router.refresh();
+      })}>{pending ? 'Saving…' : on ? 'Remove sign-in sheet from this shift' : 'Add a sign-in sheet to this shift'}</button>
+      {msg && <span className={msg.ok ? 'okmsg' : 'err'} style={{ fontSize: 13 }}>{msg.text}</span>}
+    </span>
+  );
+}
+
+/** Correct someone's time in, time out or break. Logged, and marked * on the sheet. */
+export function EditEntry({ shiftId, rowKey, name, inTime, outTime, breakMins }: { shiftId: string; rowKey: string; name: string; inTime: string; outTime: string; breakMins: string }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ inTime, outTime, breakMins });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pending, start] = useTransition();
+  if (!open) return <button className="btn ghost small" onClick={() => { setOpen(true); setMsg(null); setF({ inTime, outTime, breakMins }); }}>Edit</button>;
+  const id = (k: string) => `${k}-${rowKey}`;
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 220 }}>
+      <span className="note" style={{ margin: 0 }}>Correct {name}’s times. The sheet shows a * next to corrected times.</span>
+      <div className="btnrow">
+        <label className="l" htmlFor={id('in')}>In <input id={id('in')} type="time" value={f.inTime} onChange={(e) => setF({ ...f, inTime: e.target.value })} style={{ width: 110 }} /></label>
+        <label className="l" htmlFor={id('out')}>Out <input id={id('out')} type="time" value={f.outTime} onChange={(e) => setF({ ...f, outTime: e.target.value })} style={{ width: 110 }} /></label>
+        <label className="l" htmlFor={id('brk')}>Break (min) <input id={id('brk')} inputMode="numeric" value={f.breakMins} onChange={(e) => setF({ ...f, breakMins: e.target.value.replace(/\D/g, '').slice(0, 3) })} style={{ width: 70 }} /></label>
+      </div>
+      {msg && <span className={msg.ok ? 'okmsg' : 'err'} style={{ fontSize: 13 }}>{msg.text}</span>}
+      <div className="btnrow">
+        <button className="btn blue small" disabled={pending} onClick={() => start(async () => {
+          const r = await editSigninEntry(shiftId, rowKey, f);
+          setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! });
+          if (r.ok) { router.refresh(); setTimeout(() => setOpen(false), 1500); }
+        })}>{pending ? 'Saving…' : 'Save'}</button>
         <button className="btn ghost small" disabled={pending} onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </div>
