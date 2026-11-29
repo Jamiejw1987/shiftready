@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { fmtDateTime } from '@/lib/format';
 import { displayMobile } from '@/lib/phone';
 import { AlertSettings } from './AlertSettings';
+import { PushSetup } from './PushSetup';
 
 export const dynamic = 'force-dynamic';
 
@@ -36,6 +37,7 @@ export default async function Notifications() {
         </dl>
         <AlertSettings emailOn={profile.client_email_alerts !== false} />
       </section>
+      {profile.role === 'admin' && <PushSetup />}
     </>
   );
 }

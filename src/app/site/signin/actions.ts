@@ -2,7 +2,8 @@
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { currentSupervisor } from '@/lib/siteAuth';
-import { supervisorShifts, TRAVEL } from '@/lib/signinSheet';
+import { supervisorShifts, TRAVEL, clock } from '@/lib/signinSheet';
+import { pushAdmins } from '@/lib/push';
 
 type Result = { ok: boolean; error?: string; message?: string };
 const okSig = (s: string | null | undefined) => !!s && /^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(s) && s.length < 300_000;
@@ -65,6 +66,7 @@ export async function workerSignIn(p: { shiftId: string; key: string; travel: st
     : await a.db.from('signin_entries').upsert({ shift_id: p.shiftId, temp_id: p.key, ...row }, { onConflict: 'shift_id,temp_id' });
   if (error) return { ok: false, error: 'Couldn’t save. Check the signal and try again.' };
   await a.db.from('audit_log').insert({ actor: null, action: 'signin.in', detail: `${a.name} signed in at ${where(a)} (${by(a)})` });
+  await pushAdmins(a.db, 'signins', { title: `${a.name} signed in${a.match.id ? ' (added on site)' : ''}`, body: `${where(a)} · ${clock(now)}`, url: `/signin?d=${a.shift.shift_date}`, tag: `in-${p.shiftId}-${p.key}` });
   revalidatePath('/site/signin');
   return { ok: true, message: `${a.name} signed in.` };
 }
@@ -83,6 +85,7 @@ export async function workerSignOut(p: { shiftId: string; key: string; breakMins
   const { error } = await a.db.from('signin_entries').update({ out_sig: p.sig, out_at: now, out_by: a.sup.id, break_mins: breakMins, updated_at: now }).match(a.match);
   if (error) return { ok: false, error: 'Couldn’t save. Check the signal and try again.' };
   await a.db.from('audit_log').insert({ actor: null, action: 'signin.out', detail: `${a.name} signed out at ${where(a)}, ${breakMins} min break (${by(a)})` });
+  await pushAdmins(a.db, 'signins', { title: `${a.name} signed out`, body: `${where(a)} · ${clock(now)} · ${breakMins} min break`, url: `/signin?d=${a.shift.shift_date}`, tag: `out-${p.shiftId}-${p.key}` });
   revalidatePath('/site/signin');
   return { ok: true, message: `${a.name} signed out.` };
 }

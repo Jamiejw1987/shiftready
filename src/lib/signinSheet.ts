@@ -372,3 +372,41 @@ export async function supervisorShifts(db: SupabaseClient, sup: Supervisor) {
   const forMe = (s: Shift) => !sup.client_id || s.client_id === sup.client_id || (!s.client_id && sameClient(s.client, myClient?.name));
   return ((data ?? []) as Shift[]).filter((s) => forMe(s) && (s.shift_date === today || s.end_time <= s.start_time));
 }
+
+// ---------- admin alert: who's missing 15 minutes after the start ----------
+
+const MISSING_AFTER_MINS = 15;
+
+/** Run every 5 minutes: for each sign-in sheet shift that started 15+ minutes ago, tell admins once who's in and who isn't. */
+export async function runMissingAlerts(db: SupabaseClient, now = new Date()) {
+  const { pushAdmins } = await import('./push');
+  const { today, yesterday } = siteDays();
+  const { data: shifts } = await db.from('shifts').select('id,client,client_id,site,site_postcode,shift_date,start_time,end_time,status')
+    .in('shift_date', [yesterday, today]).neq('status', 'cancelled').eq('signin_sheet', true);
+  let alerts = 0;
+  for (const s of (shifts ?? []) as Shift[]) {
+    const { start, end } = shiftTimes(s);
+    const t = now.getTime();
+    if (t < start.getTime() + MISSING_AFTER_MINS * 6e4 || t >= end.getTime()) continue;
+    // Once per shift: claim it first so two runs can't both alert.
+    await db.from('signin_sheets').upsert({ shift_id: s.id }, { onConflict: 'shift_id', ignoreDuplicates: true });
+    const { data: claimed } = await db.from('signin_sheets').update({ missing_alert_at: now.toISOString() }).eq('shift_id', s.id).is('missing_alert_at', null).select('shift_id');
+    if (!claimed?.length) continue;
+    const [{ data: offers }, { data: ents }] = await Promise.all([
+      db.from('offers').select('temp_id,temps(first_name,last_name)').eq('shift_id', s.id).eq('status', 'accepted'),
+      db.from('signin_entries').select('temp_id,in_at').eq('shift_id', s.id).not('in_at', 'is', null),
+    ]);
+    const signedIn = new Set((ents ?? []).filter((e) => e.temp_id).map((e) => e.temp_id as string));
+    const extra = (ents ?? []).filter((e) => !e.temp_id).length;
+    const booked = ((offers ?? []) as unknown as { temp_id: string; temps: { first_name: string; last_name: string } | null }[]).filter((o) => o.temps);
+    if (!booked.length && !extra) continue;
+    const missing = booked.filter((o) => !signedIn.has(o.temp_id)).map((o) => `${o.temps!.first_name} ${o.temps!.last_name}`).sort();
+    const inCount = booked.length - missing.length;
+    const where = `${s.client} ${s.site}`;
+    const title = missing.length ? `${where}: ${inCount} of ${booked.length} in, ${missing.length} missing` : `${where}: all ${booked.length} signed in`;
+    const list = missing.length > 8 ? `${missing.slice(0, 8).join(', ')} and ${missing.length - 8} more` : missing.join(', ');
+    const body = `${missing.length ? `Not in yet: ${list}.` : 'Everyone booked is on site.'}${extra ? ` Plus ${extra} added on site.` : ''}`;
+    if (await pushAdmins(db, 'missing', { title, body, url: `/signin?d=${s.shift_date}`, tag: `missing-${s.id}` })) alerts++;
+  }
+  return { alerts };
+}

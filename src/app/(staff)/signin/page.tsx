@@ -13,19 +13,23 @@ type Shift = { id: string; client: string; site: string; site_postcode: string; 
 type Offer = { shift_id: string; temp_id: string; temps: { first_name: string; last_name: string } | null };
 type Entry = { id: string; name: string | null; shift_id: string; temp_id: string | null; in_at: string | null; out_at: string | null; break_mins: number | null; travel: string | null; edited_at: string | null };
 
-const day = (offset: number) => new Date(Date.parse(new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }) + 'T12:00:00Z') + offset * 864e5).toISOString().slice(0, 10);
+const todayLondon = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+const shiftDay = (d: string, by: number) => new Date(Date.parse(d + 'T12:00:00Z') + by * 864e5).toISOString().slice(0, 10);
+const isDate = (d?: string) => !!d && /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(d + 'T12:00:00Z'));
 
 /**
- * Live sign-ins: every shift from last night to tomorrow, with its sign-in sheet as it stands.
- * Names go on as people are booked; times appear as they sign in and out on the site tablet. Refreshes every 15 seconds.
+ * All sign-in sheets, one day at a time (by the shift's date): open sheets first, then submitted ones
+ * (the completed sheet has been sent to the client). Names go on as people are booked; times appear as they
+ * sign in and out on the site tablet. Refreshes every 15 seconds.
  */
-export default async function SigninsPage() {
+export default async function SigninsPage({ searchParams }: { searchParams: { d?: string } }) {
   const { supabase } = await requireStaff();
+  const today = todayLondon();
+  const date = isDate(searchParams.d) ? searchParams.d! : today;
   const { data: sRaw } = await supabase.from('shifts').select('id,client,site,site_postcode,shift_date,start_time,end_time,heads')
-    .in('shift_date', [day(-1), day(0), day(1)]).neq('status', 'cancelled').eq('signin_sheet', true).order('shift_date').order('start_time');
+    .eq('shift_date', date).neq('status', 'cancelled').eq('signin_sheet', true).order('start_time');
   const now = Date.now();
-  // Last night's shifts only while they're still running or just finished.
-  const shifts = ((sRaw ?? []) as Shift[]).filter((s) => s.shift_date !== day(-1) || shiftTimes(s).end.getTime() > now - 6 * 3600e3);
+  const shifts = (sRaw ?? []) as Shift[];
   const ids = shifts.map((s) => s.id);
   const [{ data: oRaw }, { data: eRaw, error }, { data: sheets }] = ids.length
     ? await Promise.all([
@@ -38,14 +42,18 @@ export default async function SigninsPage() {
   const allEntries = (eRaw ?? []) as Entry[];
   const entries = new Map(allEntries.filter((e) => e.temp_id).map((e) => [`${e.shift_id}:${e.temp_id}`, e]));
   const sheet = new Map((sheets ?? []).map((x) => [x.shift_id as string, x as { prealert_sent_at: string | null; prealert_to: string | null; final_sent_at: string | null; final_to: string | null; last_error: string | null }]));
-  const withPeople = shifts.filter((s) => offers.some((o) => o.shift_id === s.id) || allEntries.some((e) => e.shift_id === s.id));
+  const withPeople = [...shifts];
 
   const state = (s: Shift) => {
     const { start, end } = shiftTimes(s);
     return now < start.getTime() ? 'upcoming' : now < end.getTime() ? 'live' : 'done';
   };
   const order = { live: 0, upcoming: 1, done: 2 } as const;
-  withPeople.sort((a, b) => order[state(a)] - order[state(b)]);
+  const submitted = (s: Shift) => !!sheet.get(s.id)?.final_sent_at;
+  withPeople.sort((a, b) => Number(submitted(a)) - Number(submitted(b)) || order[state(a)] - order[state(b)]);
+  const openCount = withPeople.filter((s) => !submitted(s)).length, sentCount = withPeople.length - openCount;
+  const firstSent = withPeople.findIndex(submitted);
+  const nice = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   // Each site's usual contacts, to start the send box with.
   const contacts = new Map(await Promise.all(withPeople.map(async (s) => [s.id, emailList((await poolForShift(supabase, s).catch(() => null))?.signin_emails).join(', ')] as const)));
 
@@ -53,13 +61,21 @@ export default async function SigninsPage() {
     <>
       <AutoRefresh seconds={15} />
       <section className="panel">
-        <h1>Sign-ins</h1>
-        <p className="lede">Each shift’s sign-in sheet as it stands. Names go on as people are booked, and sign in and sign out times appear here as they happen on the site tablet. Nothing is sent automatically: check and send the pre-alert (flagged 2 hours before), and the completed sheet once everyone has signed out, to whoever you choose. Updates every 15 seconds.</p>
+        <h1>Sign-in sheets</h1>
+        <p className="lede">Every sign-in sheet for the day, open ones first, then submitted ones (completed sheet sent to the client). Names go on as people are booked, and times appear as people sign in and out on the site tablet. Nothing is sent automatically. Updates every 15 seconds.</p>
+        <form className="btnrow" action="/signin" method="get" style={{ marginBottom: 8 }}>
+          <Link className="btn ghost small" href={`/signin?d=${shiftDay(date, -1)}`} aria-label="Previous day">← Previous day</Link>
+          <label className="l" htmlFor="d" style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>Day <input id="d" type="date" name="d" defaultValue={date} style={{ width: 170 }} /></label>
+          <button className="btn small">Show</button>
+          <Link className="btn ghost small" href={`/signin?d=${shiftDay(date, 1)}`} aria-label="Next day">Next day →</Link>
+          {date !== today && <Link className="btn ghost small" href="/signin">Today</Link>}
+        </form>
+        <p className="note" style={{ margin: 0 }}><b>{nice(date)}</b>{date === today ? ' (today)' : ''}: {openCount} open · {sentCount} submitted{date === today ? '. Last night’s shifts are under yesterday.' : ''}</p>
         {error && <p className="alert">Run <b>supabase/2026-11-29-signin-sheets.sql</b> in Supabase to switch on sign-in sheets.</p>}
-        {!withPeople.length && <p className="note">No shifts with a sign-in sheet from last night to tomorrow have anyone booked yet. Tick “Include a sign-in sheet” when you create a shift, or on the shift’s page.</p>}
+        {!withPeople.length && <p className="note">No shifts with a sign-in sheet on this day. Tick “Include a sign-in sheet” when you create a shift, or on the shift’s page.</p>}
       </section>
 
-      {withPeople.map((s) => {
+      {withPeople.map((s, idx) => {
         const st = state(s), sh = sheet.get(s.id);
         const people = offers.filter((o) => o.shift_id === s.id && o.temps)
           .map((o) => ({ id: o.temp_id, name: `${o.temps!.first_name} ${o.temps!.last_name}`, e: entries.get(`${s.id}:${o.temp_id}`), onSite: false }))
@@ -70,7 +86,10 @@ export default async function SigninsPage() {
         people.push(...walkIns);
         const ins = people.filter((p) => p.e?.in_at).length, outs = people.filter((p) => p.e?.out_at).length;
         return (
-          <section key={s.id} className="panel">
+          <div key={s.id} style={{ display: 'contents' }}>
+          {idx === 0 && openCount > 0 && <h2 className="sech" style={{ margin: '4px 0 0' }}>Open <span className="note">({openCount})</span></h2>}
+          {idx === firstSent && <h2 className="sech" style={{ margin: '8px 0 0' }}>Submitted <span className="note">({sentCount})</span></h2>}
+          <section className="panel">
             <div className="bar" style={{ marginTop: 0 }}>
               <span>
                 <b style={{ fontSize: 18 }}><Link href={`/shifts/${s.id}`}>{s.client} · {s.site}</Link></b><br />
@@ -81,7 +100,7 @@ export default async function SigninsPage() {
                 <span className="pill ok">{ins} in · {outs} out</span>
                 {sh?.prealert_sent_at ? <span className="pill mute">Pre-alert sent {fmtDateTime(sh.prealert_sent_at)}</span>
                   : st !== 'done' && now >= shiftTimes(s).start.getTime() - PRE_ALERT_MINS * 6e4 ? <span className="pill warn">Pre-alert due</span> : null}
-                {sh?.final_sent_at ? <span className="pill ok">Completed sheet sent {fmtDateTime(sh.final_sent_at)}</span> : ins > 0 && ins === outs ? <span className="pill warn">Ready to check and send</span> : null}
+                {sh?.final_sent_at ? <span className="pill ok">Submitted {fmtDateTime(sh.final_sent_at)}{sh.final_to ? ` to ${sh.final_to}` : ''}</span> : ins > 0 && ins === outs ? <span className="pill warn">Ready to check and send</span> : null}
                 <a className="btn ghost small" href={`/api/signin/${s.id}`} target="_blank" rel="noreferrer">Sheet PDF</a>
               </span>
             </div>
@@ -109,6 +128,7 @@ export default async function SigninsPage() {
               </details>
             )}
           </section>
+          </div>
         );
       })}
     </>
