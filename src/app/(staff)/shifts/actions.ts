@@ -425,7 +425,7 @@ export async function findTempsForShift(shiftId: string, q: string) {
 export type BookMode = 'ask' | 'tell' | 'silent';
 
 /** Books a temp onto a shift by hand. 'ask' texts them to confirm (they hold the place until they reply); 'tell' just tells them they're booked. */
-export async function addToShift(shiftId: string, tempId: string, mode: BookMode) {
+export async function addToShift(shiftId: string, tempId: string, mode: BookMode, extra = false) {
   const textThem = mode !== 'silent';
   const { supabase, profile } = await requireStaff();
   const { data: s } = await supabase.from('shifts').select('*').eq('id', shiftId).maybeSingle();
@@ -434,7 +434,9 @@ export async function addToShift(shiftId: string, tempId: string, mode: BookMode
   if (s.status === 'cancelled') return { ok: false, error: 'This shift is cancelled.' };
   if (t.status !== 'active') return { ok: false, error: `${t.first_name} isn’t active (${t.status === 'hold' ? 'on hold' : 'hasn’t opted in yet'}), so can’t be booked.` };
   const { count } = await supabase.from('offers').select('id', { count: 'exact', head: true }).eq('shift_id', s.id).eq('status', 'accepted');
-  if ((count ?? 0) >= s.heads) return { ok: false, error: 'This shift is already full. Take someone off first, or increase the heads.' };
+  // Last-minute extra: a full shift gets one more place rather than refusing.
+  const addPlace = (count ?? 0) >= s.heads;
+  if (addPlace && !extra) return { ok: false, error: 'This shift is already full. Take someone off first, or increase the heads.' };
   const clash = (await bookingsNear(supabase, [t.id], s.shift_date)).get(t.id)?.find((b) => b.id !== s.id && clashes(b, s));
   if (clash) return { ok: false, error: `${t.first_name} already has a shift that day (${clash.client}). One shift a day.` };
   const cap = (await overCap(supabase, [t.id], s)).get(t.id);
@@ -445,12 +447,14 @@ export async function addToShift(shiftId: string, tempId: string, mode: BookMode
     .upsert({ shift_id: s.id, temp_id: t.id, status: 'accepted', responded_at: now, standby_at: null, decline_reason: null, awaiting_confirm: mode === 'ask', confirm_asked_at: mode === 'ask' ? now : null }, { onConflict: 'shift_id,temp_id' })
     .select('id,token').single();
   if (error || !o) return { ok: false, error: 'Couldn’t book them on. Try again.' };
-  if ((count ?? 0) + 1 >= s.heads) await supabase.from('shifts').update({ status: 'filled' }).eq('id', s.id);
+  if (addPlace) { s.heads = (count ?? 0) + 1; await supabase.from('shifts').update({ heads: s.heads, status: 'filled' }).eq('id', s.id); }
+  else if ((count ?? 0) + 1 >= s.heads) await supabase.from('shifts').update({ status: 'filled' }).eq('id', s.id);
   if (mode === 'ask') await sendToTemp({ db: supabase, temp: t, kind: 'confirm', offerId: o.id, sentBy: profile.id, body: confirmAskText(t.first_name, s.client, shiftWhen(s), `${s.site}, ${s.site_postcode}`, o.token) });
   else if (mode === 'tell') await sendToTemp({ db: supabase, temp: t, kind: 'system', offerId: o.id, sentBy: profile.id, body: replyAccepted(s.client, shiftWhen(s), `${s.site}, ${s.site_postcode}`, t.registered_at && !t.bank_on_file ? t.reg_token : null) });
-  await audit(supabase, profile.id, 'shift.added_manually', `Booked ${t.first_name} ${t.last_name} onto ${s.client} (${shiftWhen(s)}) by hand${mode === 'ask' ? ' and asked them to confirm' : textThem ? ' and texted them' : ''}`);
+  await audit(supabase, profile.id, 'shift.added_manually', `Booked ${t.first_name} ${t.last_name} onto ${s.client} (${shiftWhen(s)}) by hand${addPlace ? ` as an extra (now ${s.heads} needed)` : ''}${mode === 'ask' ? ' and asked them to confirm' : textThem ? ' and texted them' : ''}`);
   await afterBookingChange(supabase, s.id);
   revalidatePath(`/shifts/${s.id}`);
+  revalidatePath('/signin');
   return { ok: true, message: mode === 'ask' ? `${t.first_name} is booked on and has been asked to confirm. The board shows when they reply.` : `${t.first_name} is booked on${textThem ? ' and has been texted' : ''}.` };
 }
 

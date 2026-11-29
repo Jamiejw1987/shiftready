@@ -6,6 +6,7 @@ import { PoolGrid, type PoolRow } from './PoolGrid';
 import { AddToPool } from './AddToPool';
 import { DeletePool } from './DeletePool';
 import { MergePool } from './MergePool';
+import { SigninSettings } from '../../signin/SigninControls';
 import { londonNow, mondayOf, addDays, nextWeek, weekLabel, effectiveDays } from '@/lib/poolWeek';
 
 export const dynamic = 'force-dynamic';
@@ -23,6 +24,8 @@ export default async function PoolPage({ params, searchParams }: { params: { id:
   const { data: ptr } = await supabase.from('pools').select('merged_into').eq('id', pool.id).maybeSingle();
   const mergedInto = (ptr as { merged_into?: string | null } | null)?.merged_into;
   if (mergedInto) redirect(`/pools/${mergedInto}`);
+  // Sign-in sheet settings (skipped quietly before the sign-in sheets SQL is run).
+  const { data: si, error: siErr } = await supabase.from('pools').select('signin_on,signin_emails,signin_name').eq('id', pool.id).maybeSingle();
   // Other pools this one could be merged into.
   const { data: others } = await supabase.from('pools').select('id,client,site,site_postcode,merged_into,client_sites(name),pool_members(count)').neq('id', pool.id).order('client').order('site');
   const { data: raw } = await supabase.from('pool_members').select('id,temp_id,days,source,last_shift,temps(first_name,last_name,mobile,status)').eq('pool_id', pool.id);
@@ -90,6 +93,11 @@ export default async function PoolPage({ params, searchParams }: { params: { id:
           return <p className="note" style={{ margin: '0 0 8px' }}>{weekLabel(week)}: {asked ? `${replied} of ${asked} asked have replied.` : week >= next ? 'Not asked yet: the text goes out Friday 8am.' : 'Nobody was asked about this week.'}</p>;
         })()}
         <PoolGrid key={view} poolId={pool.id} rows={rows} week={week} siteLabel={`${pool.client} ${siteName ?? pool.site}`} />
+      </section>
+      <section className="panel">
+        {siErr
+          ? <p className="note">Run <b>supabase/2026-11-29-signin-sheets.sql</b> in Supabase to switch on sign-in sheets for this site.</p>
+          : <SigninSettings poolId={pool.id} on={!!si?.signin_on} emails={si?.signin_emails ?? ''} name={si?.signin_name ?? ''} placeholder={`${pool.client} ${siteName ?? pool.site}`} />}
       </section>
       <section className="panel">
         <AddToPool poolId={pool.id} />

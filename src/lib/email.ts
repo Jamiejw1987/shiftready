@@ -19,7 +19,9 @@ export function emailConfigured(): boolean {
  */
 export const clientStream = () => process.env.POSTMARK_CLIENT_STREAM || 'outbound';
 
-export async function sendEmail(m: { to: string; subject: string; text: string; html?: string; tag?: string; stream?: string }) {
+export type Attachment = { name: string; content: Uint8Array | Buffer; type: string };
+
+export async function sendEmail(m: { to: string; subject: string; text: string; html?: string; tag?: string; stream?: string; attachments?: Attachment[] }) {
   if (!emailConfigured()) return { ok: true, status: 'dry-run', error: null as string | null };
   try {
     const res = await fetch('https://api.postmarkapp.com/email', {
@@ -37,6 +39,7 @@ export async function sendEmail(m: { to: string; subject: string; text: string; 
         HtmlBody: m.html,
         Tag: m.tag,
         MessageStream: m.stream || 'outbound',
+        ...(m.attachments?.length ? { Attachments: m.attachments.map((a) => ({ Name: a.name, Content: Buffer.from(a.content).toString('base64'), ContentType: a.type })) } : {}),
       }),
       cache: 'no-store',
     });

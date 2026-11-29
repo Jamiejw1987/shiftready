@@ -12,7 +12,7 @@ export default async function SiteLogin() {
     <main className="tpage"><div className="tbar"><Logo small /></div><div className="tbody">
       <section className="card"><div className="in">
         <h1 style={{ margin: 0 }}>Site sign-in</h1>
-        <p className="note" style={{ margin: 0 }}>For site supervisors uploading day-one induction sign-offs. Office staff sign in at the normal page.</p>
+        <p className="note" style={{ margin: 0 }}>For site supervisors: workers’ sign in and sign out, and day-one induction sign-offs. Office staff sign in at the normal page.</p>
         <SiteLoginForm />
       </div></section>
     </div></main>

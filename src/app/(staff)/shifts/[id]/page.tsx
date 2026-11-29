@@ -12,6 +12,7 @@ import { scoresFor, byScore } from '@/lib/clients';
 import { TempLink } from '@/components/TempLink';
 import { PASSED_OVER } from '@/lib/format';
 import { ConfirmByPhone } from './ConfirmByPhone';
+import { SigninPanel } from '../../signin/SigninPanel';
 
 export const dynamic = 'force-dynamic';
 
@@ -100,9 +101,11 @@ export default async function ShiftBoard({ params, searchParams }: { params: { i
                 {declined.length ? declined.map((o) => <div key={o.id} className="slot"><span>{name(o)}</span>{o.decline_reason && <span className="pill mute" title={o.decline_reason === PASSED_OVER ? 'Passed over by the office. They weren’t told and still get other shifts.' : undefined}>{o.decline_reason === PASSED_OVER ? 'Passed over · not told' : o.decline_reason}</span>}</div>) : <div className="slot empty">None</div>}</div>
             </div>}
         {!cancelled && !s.series_id && confirmed.length < s.heads && s.shift_date >= new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' }) && <SendMore id={s.id} radius={Number(s.radius_miles)} />}
-        {!cancelled && confirmed.length < s.heads && <AddToShift id={s.id} />}
+        {!cancelled && <AddToShift id={s.id} full={confirmed.length >= s.heads} />}
         {!cancelled && <div className="bar"><span className="note">Duties: {s.duties.join('; ') || 'none listed'}{s.ppe.length ? ` · Must have: ${s.ppe.join(', ')}` : ''}</span><span className="btnrow"><EditShift id={s.id} heads={s.heads} pay={Number(s.pay_rate)} start={s.start_time} end={s.end_time} duties={s.duties ?? []} ppe={s.ppe ?? []} booked={confirmed.length} /><BoardActions kind="cancel" id={s.id} /></span></div>}
       </section>
+
+      {!cancelled && <SigninPanel supabase={supabase} shift={s} booked={confirmed.filter((o) => o.temps).map((o) => ({ tempId: o.temp_id, name: `${o.temps!.first_name} ${o.temps!.last_name}` }))} />}
 
       <section className="panel">
         <h2>Who it went to</h2>

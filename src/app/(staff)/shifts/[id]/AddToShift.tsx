@@ -7,12 +7,12 @@ import { TempLink } from '@/components/TempLink';
 type Hit = Awaited<ReturnType<typeof findTempsForShift>>[number];
 
 /** Book someone on by hand after they ring or text the office. */
-export function AddToShift({ id }: { id: string }) {
+export function AddToShift({ id, full = false, lastMinute = false }: { id: string; full?: boolean; lastMinute?: boolean }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState('');
   const [hits, setHits] = useState<Hit[]>([]);
-  const [mode, setMode] = useState<'ask' | 'tell' | 'silent'>('ask');
+  const [mode, setMode] = useState<'ask' | 'tell' | 'silent'>(lastMinute ? 'tell' : 'ask');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
@@ -23,8 +23,8 @@ export function AddToShift({ id }: { id: string }) {
 
   return (
     <div className="compose" style={{ marginTop: 14, marginBottom: 0 }}>
-      <h3 style={{ margin: 0 }}>Add someone by hand</h3>
-      <p className="note" style={{ margin: 0 }}>For temps who rang or texted the office to take this shift.</p>
+      <h3 style={{ margin: 0 }}>{lastMinute ? 'Add someone last minute' : 'Add someone by hand'}</h3>
+      <p className="note" style={{ margin: 0 }}>{full ? 'The shift is full: booking someone adds an extra place. ' : ''}{lastMinute ? 'They go straight onto the site tablet and the sign-in sheet.' : 'For temps who rang or texted the office to take this shift.'}</p>
       <input type="search" aria-label="Find a temp" placeholder="Search name or mobile" value={q} onChange={(e) => { setQ(e.target.value); setMsg(null); }} autoComplete="off" />
       {hits.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
@@ -35,10 +35,10 @@ export function AddToShift({ id }: { id: string }) {
                 <span><TempLink id={h.id} newTab><b>{h.name}</b></TempLink> <span className="note">{h.mobile}{h.postcode ? ` · ${h.postcode}` : ''}</span>{h.clientStars != null && <> <span className="pill blue">★ {h.clientStars.toFixed(1)} here</span></>}{h.stars != null && <> <span className="pill mute">★ {h.stars.toFixed(1)}</span></>}</span>
                 {block ? <span className="pill mute" title={h.overHours || undefined}>{block}</span> : (
                   <button className="btn blue small" disabled={pending} onClick={() => start(async () => {
-                    const r = await addToShift(id, h.id, mode);
+                    const r = await addToShift(id, h.id, mode, full);
                     setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! });
                     if (r.ok) { setQ(''); setHits([]); router.refresh(); }
-                  })}>Book on</button>
+                  })}>{full ? 'Add as extra' : 'Book on'}</button>
                 )}
               </div>
             );
