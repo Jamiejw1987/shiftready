@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { SignaturePad } from '@/components/SignaturePad';
+import { FullscreenSign } from '@/components/FullscreenSign';
 import { workerSignIn, workerSignOut, undoSignin, addOnSite, removeOnSite } from './actions';
 
 export type SigninPerson = { key: string; addedOnSite: boolean; name: string; travel: string; vehicle: string; inAt: string | null; outAt: string | null; breakMins: number | null };
@@ -68,7 +68,7 @@ export function SigninList({ shiftId, people }: { shiftId: string; people: Signi
                       <div className="f"><label className="l" htmlFor={`v-${p.key}`}>Registration / make / model{travel === 'Car' ? '' : ' (optional)'}</label>
                         <input id={`v-${p.key}`} value={vehicle} onChange={(e) => setVehicle(e.target.value)} placeholder="e.g. AB12 CDE Ford Focus" autoCapitalize="characters" maxLength={80} /></div>
                     )}
-                    <SignaturePad onChange={setSig} label={`${p.name.split(' ')[0]}, sign here to sign in`} resetKey={`in-${p.key}`} />
+                    <FullscreenSign onChange={setSig} value={sig} title={`${p.name}: sign to sign in`} resetKey={`in-${p.key}`} />
                     <button className="btn blue" disabled={pending} onClick={() => run(() => workerSignIn({ shiftId, key: p.key, travel, vehicle, sig }))}>{pending ? 'Saving…' : 'Sign in now'}</button>
                     {p.addedOnSite && <button className="btn ghost small" disabled={pending} onClick={() => run(() => removeOnSite({ shiftId, key: p.key }))}>Added by mistake? Remove</button>}
                   </>
@@ -78,7 +78,7 @@ export function SigninList({ shiftId, people }: { shiftId: string; people: Signi
                   <>
                     <div className="f"><label className="l" htmlFor={`b-${p.key}`}>Break (minutes)</label>
                       <input id={`b-${p.key}`} inputMode="numeric" value={brk} onChange={(e) => setBrk(e.target.value.replace(/\D/g, '').slice(0, 3))} style={{ maxWidth: 120 }} /></div>
-                    <SignaturePad onChange={setSig} label={`${p.name.split(' ')[0]}, sign here to sign out`} resetKey={`out-${p.key}`} />
+                    <FullscreenSign onChange={setSig} value={sig} title={`${p.name}: sign to sign out`} resetKey={`out-${p.key}`} />
                     <button className="btn blue" disabled={pending} onClick={() => run(() => workerSignOut({ shiftId, key: p.key, breakMins: Number(brk || 0), sig }))}>{pending ? 'Saving…' : 'Sign out now'}</button>
                     {recent(p.inAt) && <button className="btn ghost small" disabled={pending} onClick={() => run(() => undoSignin({ shiftId, key: p.key, which: 'in' }))}>Wrong person? Undo sign in</button>}
                   </>
