@@ -10,7 +10,9 @@ export function FullscreenSign({ onChange, title, value, resetKey }: {
   onChange: (png: string | null) => void; title: string; value: string | null; resetKey?: string;
 }) {
   const [open, setOpen] = useState(false);
-  useEffect(() => { onChange(null); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [resetKey]);
+  // Clear when it moves to a different person (not when it first appears, so a remembered signature survives).
+  const firstKey = useRef(resetKey);
+  useEffect(() => { if (resetKey !== firstKey.current) { firstKey.current = resetKey; onChange(null); } /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [resetKey]);
 
   return (
     <>

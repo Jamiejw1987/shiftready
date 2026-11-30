@@ -1,7 +1,7 @@
 'use client';
 import { useMemo, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { SignaturePad } from '@/components/SignaturePad';
+import { FullscreenSign } from '@/components/FullscreenSign';
 import { MH_ITEMS } from '@/lib/mhItems';
 
 type R = { ok: boolean; error?: string; message?: string };
@@ -34,6 +34,11 @@ export function MhForm({ candidate, location: loc0, trainer: tr0, save }: { cand
   return (
     <div className="form" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <p className="note" style={{ margin: 0 }}>Watch {candidate} do each one, then tap <b>Yes</b> if they demonstrated it properly or <b>No</b> if not.</p>
+      <div className="btnrow">
+        <button type="button" className="btn blue" onClick={() => setAnswers(Object.fromEntries(MH_ITEMS.map((i) => [i.id, true])))}>✓ Yes to all {MH_ITEMS.length} checks</button>
+        {Object.keys(answers).length > 0 && <button type="button" className="btn ghost small" onClick={() => setAnswers({})}>Clear answers</button>}
+      </div>
+      <p className="note" style={{ margin: 0 }}>Only tap Yes to all once you’ve watched them do every check. You can still change any one to No below.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
         <div className="f"><label className="l">Assessment location</label><input value={location} onChange={(e) => setLocation(e.target.value)} /></div>
         <div className="f"><label className="l">Trainer</label><input value={trainerName} onChange={(e) => setTrainer(e.target.value)} /></div>
@@ -57,9 +62,9 @@ export function MhForm({ candidate, location: loc0, trainer: tr0, save }: { cand
           <input value={coaching} placeholder={noSections.join(', ')} onChange={(e) => setCoaching(e.target.value)} /></div>
       )}
       <b>{candidate}’s signature</b>
-      <SignaturePad onChange={setCSig} label={`${candidate.split(' ')[0]} signs here`} height={140} />
+      <FullscreenSign onChange={setCSig} value={cSig} title={`${candidate}: sign the manual handling assessment`} />
       <b>Trainer’s signature</b>
-      <SignaturePad onChange={setTSig} label="Trainer signs here" height={140} />
+      <FullscreenSign onChange={setTSig} value={tSig} title="Trainer: sign the manual handling assessment" />
       {msg && !msg.ok && <p className="err">{msg.text}</p>}
       <button className="btn blue" disabled={!ready || pending} onClick={() => start(async () => {
         const r = await save({ answers, location, trainerName, coaching, candidateSig: cSig!, trainerSig: tSig! });
