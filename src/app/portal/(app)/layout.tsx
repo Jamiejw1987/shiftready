@@ -2,6 +2,7 @@ import { ClientBrand } from '@/components/ClientMark';
 import { requireClient } from '@/lib/portalAuth';
 import { PortalNav } from '../ui/PortalNav';
 import { signOutPortal } from '../actions';
+import { isEvriDhl } from '@/lib/liveBoard';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,7 +14,7 @@ export default async function PortalLayout({ children }: { children: React.React
       <header className="band">
         <div className="band-in">
           <div className="band-logo"><ClientBrand name={client.name} logo={client.logo} /></div>
-          <div className="band-nav"><PortalNav /></div>
+          <div className="band-nav"><PortalNav live={isEvriDhl(client.name)} /></div>
           <div className="user">
             <span className="avatar" aria-hidden="true">{initials}</span>
             <span className="who">

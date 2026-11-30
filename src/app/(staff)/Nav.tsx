@@ -9,6 +9,7 @@ export function Nav({ admin, payroll = false, waiting = 0, toCheck = 0, clientNe
     { href: '/temps', label: 'Temps' },
     { href: '/registrations', label: 'Sign-ups' },
     { href: '/planner', label: 'Planner' },
+    { href: '/live', label: 'Live board' },
     { href: '/shifts', label: 'Shifts' },
     { href: '/signin', label: 'Sign-in sheets' },
     { href: '/jobs', label: 'Jobs' },
