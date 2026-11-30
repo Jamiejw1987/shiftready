@@ -1769,3 +1769,9 @@ select cron.schedule(
        headers := jsonb_build_object('x-cron-key', (select value from public.app_secrets where name = 'cron_key'))
      ) $$
 );
+
+-- ================= Sign-in sheets: not coming (also in 2026-11-30-signin-not-coming.sql) =================
+alter table public.signin_entries add column if not exists removed_at      timestamptz;
+alter table public.signin_entries add column if not exists removed_note    text;   -- e.g. "Taken off at site by Jamie Wood"
+alter table public.signin_entries add column if not exists removed_by_site uuid references public.site_supervisors (id) on delete set null;
+alter table public.signin_entries add column if not exists removed_by      uuid references public.profiles (id) on delete set null;

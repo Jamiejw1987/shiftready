@@ -1,15 +1,15 @@
 'use client';
-import { useState, useTransition } from 'react';
+import { useRef, useState, useTransition, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { FullscreenSign } from '@/components/FullscreenSign';
-import { workerSignIn, workerSignOut, undoSignin, addOnSite, removeOnSite } from './actions';
+import { workerSignIn, workerSignOut, undoSignin, addOnSite, removeOnSite, notComing, putBack } from './actions';
 
 export type SigninPerson = { key: string; addedOnSite: boolean; name: string; travel: string; vehicle: string; inAt: string | null; outAt: string | null; breakMins: number | null };
-const TRAVEL = ['Walk', 'Cycle', 'Car', 'Passenger', 'Other'];
+const TRAVEL = ['Walk', 'Cycle', 'Car', 'Passenger', 'Taxi', 'Other'];
 const clock = (iso: string | null) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/London' }) : '');
 const recent = (iso: string | null) => !!iso && Date.now() - Date.parse(iso) < 10 * 6e4;
 
-export function SigninList({ shiftId, people }: { shiftId: string; people: SigninPerson[] }) {
+export function SigninList({ shiftId, people, removed = [] }: { shiftId: string; people: SigninPerson[]; removed?: { key: string; name: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -51,7 +51,8 @@ export function SigninList({ shiftId, people }: { shiftId: string; people: Signi
           {list.map((p) => {
             const isOpen = open === p.key;
             return (
-              <section key={p.key} className="card"><div className="in" style={{ gap: 10 }}>
+              <Swipe key={p.key} enabled={!p.inAt && !isOpen} label="Not coming" disabled={pending} onAction={() => run(() => notComing({ shiftId, key: p.key }))}>
+              <section className="card" style={{ margin: 0 }}><div className="in" style={{ gap: 10 }}>
                 <button onClick={() => pick(p)} aria-expanded={isOpen} style={{ all: 'unset', cursor: 'pointer', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                   <span><b style={{ fontSize: 18 }}>{p.name}</b>{p.addedOnSite && <> <span className="pill warn">Added on site</span></>}</span>
                   {p.outAt ? <span className="pill ok">In {clock(p.inAt)} · out {clock(p.outAt)}</span>
@@ -70,7 +71,9 @@ export function SigninList({ shiftId, people }: { shiftId: string; people: Signi
                     )}
                     <FullscreenSign onChange={setSig} value={sig} title={`${p.name}: sign to sign in`} resetKey={`in-${p.key}`} />
                     <button className="btn blue" disabled={pending} onClick={() => run(() => workerSignIn({ shiftId, key: p.key, travel, vehicle, sig }))}>{pending ? 'Saving…' : 'Sign in now'}</button>
-                    {p.addedOnSite && <button className="btn ghost small" disabled={pending} onClick={() => run(() => removeOnSite({ shiftId, key: p.key }))}>Added by mistake? Remove</button>}
+                    {p.addedOnSite
+                      ? <button className="btn ghost small" disabled={pending} onClick={() => run(() => removeOnSite({ shiftId, key: p.key }))}>Added by mistake? Remove</button>
+                      : <button className="btn ghost small" disabled={pending} onClick={() => run(() => notComing({ shiftId, key: p.key }))}>Not coming? Take off the sheet</button>}
                   </>
                 )}
 
@@ -91,11 +94,27 @@ export function SigninList({ shiftId, people }: { shiftId: string; people: Signi
                   </>
                 )}
               </div></section>
+              </Swipe>
             );
           })}
         </div>
       ))}
       {!shown.length && <p className="note">No one matches “{q}”.</p>}
+      {groups[0][1].length > 0 && <p className="note" style={{ margin: 0 }}>Not coming? Swipe their name left to take them off the sheet. They stay booked, and the client won’t see them.</p>}
+
+      {removed.length > 0 && (
+        <details>
+          <summary className="note" style={{ cursor: 'pointer' }}>Taken off the sheet ({removed.length}): not sent to the client</summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+            {removed.map((r) => (
+              <div key={r.key} className="card" style={{ margin: 0 }}><div className="in" style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                <span style={{ color: 'var(--muted)' }}><s>{r.name}</s></span>
+                <button className="btn ghost small" disabled={pending} onClick={() => run(() => putBack({ shiftId, key: r.key }))}>Turned up? Put back</button>
+              </div></div>
+            ))}
+          </div>
+        </details>
+      )}
 
       <section className="card"><div className="in" style={{ gap: 10 }}>
         <b>Someone here who isn’t on the list?</b>
@@ -117,5 +136,44 @@ export function SigninList({ shiftId, people }: { shiftId: string; people: Signi
       </div></section>
 
     </>
+  );
+}
+
+/** Swipe a card left to show one red action button (like a phone's mail app). Vertical scrolling still works. */
+function Swipe({ children, enabled, label, onAction, disabled }: { children: ReactNode; enabled: boolean; label: string; onAction: () => void; disabled?: boolean }) {
+  const W = 130;
+  const [x, setX] = useState(0);
+  const start = useRef<{ x: number; y: number; base: number; horiz: boolean | null } | null>(null);
+  const down = (e: React.PointerEvent) => { if (!enabled) return; start.current = { x: e.clientX, y: e.clientY, base: x, horiz: null }; };
+  const move = (e: React.PointerEvent) => {
+    const s = start.current;
+    if (!s) return;
+    const dx = e.clientX - s.x, dy = e.clientY - s.y;
+    if (s.horiz === null && Math.hypot(dx, dy) > 8) s.horiz = Math.abs(dx) > Math.abs(dy);
+    if (!s.horiz) return;
+    (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+    setX(Math.max(-W - 30, Math.min(0, s.base + dx)));
+  };
+  const up = () => {
+    const s = start.current;
+    start.current = null;
+    if (!s?.horiz) return;
+    setX((v) => (v < -W / 2 ? -W : 0));
+  };
+  const shut = x !== 0;
+  return (
+    <div style={{ position: 'relative', overflow: 'hidden', borderRadius: 16 }}>
+      {enabled && (
+        <button type="button" disabled={disabled} onClick={() => { setX(0); onAction(); }} aria-label={label} tabIndex={shut ? 0 : -1}
+          style={{ position: 'absolute', top: 0, right: 0, bottom: 0, width: W, border: 0, background: 'var(--bad, #b42d23)', color: '#fff', fontWeight: 700, fontSize: 16, cursor: 'pointer' }}>
+          {label}
+        </button>
+      )}
+      <div onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        onClickCapture={(e) => { if (shut) { e.stopPropagation(); e.preventDefault(); setX(0); } }}
+        style={{ transform: `translateX(${enabled ? x : 0}px)`, transition: start.current ? 'none' : 'transform .18s ease', touchAction: 'pan-y', position: 'relative', background: 'var(--bg, #f3f5f9)' }}>
+        {children}
+      </div>
+    </div>
   );
 }

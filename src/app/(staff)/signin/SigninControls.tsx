@@ -1,7 +1,7 @@
 'use client';
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { saveSigninSettings, sendSigninNow, setSigninSheet, editSigninEntry } from './actions';
+import { saveSigninSettings, sendSigninNow, setSigninSheet, editSigninEntry, setOffSheet } from './actions';
 
 /** On a site's Pools page: the client's usual emails (filled in when sending) and the site name printed on the sheet. */
 export function SigninSettings({ poolId, emails, name, placeholder }: { poolId: string; emails: string; name: string; placeholder: string }) {
@@ -98,5 +98,21 @@ export function EditEntry({ shiftId, rowKey, name, inTime, outTime, breakMins }:
         <button className="btn ghost small" disabled={pending} onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </div>
+  );
+}
+
+/** Office: take someone off the sheet as not coming (they stay booked), or put them back. */
+export function OffSheetButton({ shiftId, tempId, off }: { shiftId: string; tempId: string; off: boolean }) {
+  const router = useRouter();
+  const [err, setErr] = useState('');
+  const [pending, start] = useTransition();
+  return (
+    <span style={{ display: 'inline-flex', flexDirection: 'column', gap: 4 }}>
+      <button className="btn ghost small" disabled={pending} onClick={() => start(async () => {
+        const r = await setOffSheet(shiftId, tempId, !off);
+        if (r.ok) { setErr(''); router.refresh(); } else setErr(r.error!);
+      })}>{pending ? 'Saving…' : off ? 'Put back' : 'Not coming'}</button>
+      {err && <span className="err" style={{ fontSize: 13 }}>{err}</span>}
+    </span>
   );
 }

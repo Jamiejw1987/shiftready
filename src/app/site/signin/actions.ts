@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { currentSupervisor } from '@/lib/siteAuth';
-import { supervisorShifts, TRAVEL, clock } from '@/lib/signinSheet';
+import { supervisorShifts, TRAVEL, clock, setNotComing } from '@/lib/signinSheet';
 import { pushAdmins } from '@/lib/push';
 
 type Result = { ok: boolean; error?: string; message?: string };
@@ -118,4 +118,26 @@ export async function removeOnSite(p: { shiftId: string; key: string }): Promise
   await a.db.from('audit_log').insert({ actor: null, action: 'signin.removed_on_site', detail: `${a.name} (added on site) removed from ${where(a)} (${a.sup.full_name})` });
   revalidatePath('/site/signin');
   return { ok: true, message: `${a.name} removed.` };
+}
+
+/** Booked but not coming (e.g. overbooked): off the client's sheet, still booked. Someone added on site is just removed. */
+export async function notComing(p: { shiftId: string; key: string }): Promise<Result> {
+  if (p.key.startsWith('w:')) return removeOnSite(p);
+  const a = await allowed(p.shiftId, p.key);
+  if (!a) return { ok: false, error: 'They’re not on this shift’s list. Refresh the page.' };
+  const err = await setNotComing(a.db, p.shiftId, p.key, true, { siteId: a.sup.id, name: a.sup.full_name });
+  if (err) return { ok: false, error: err };
+  await a.db.from('audit_log').insert({ actor: null, action: 'signin.not_coming', detail: `${a.name} taken off the ${where(a)} sign-in sheet as not coming (${by(a)})` });
+  revalidatePath('/site/signin');
+  return { ok: true, message: `${a.name} taken off the sheet. Put them back from the bottom of the list if they turn up.` };
+}
+
+export async function putBack(p: { shiftId: string; key: string }): Promise<Result> {
+  const a = await allowed(p.shiftId, p.key);
+  if (!a) return { ok: false, error: 'They’re not on this shift’s list. Refresh the page.' };
+  const err = await setNotComing(a.db, p.shiftId, p.key, false, { siteId: a.sup.id, name: a.sup.full_name });
+  if (err) return { ok: false, error: err };
+  await a.db.from('audit_log').insert({ actor: null, action: 'signin.put_back', detail: `${a.name} put back on the ${where(a)} sign-in sheet (${by(a)})` });
+  revalidatePath('/site/signin');
+  return { ok: true, message: `${a.name} is back on the sheet.` };
 }

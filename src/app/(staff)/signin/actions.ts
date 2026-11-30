@@ -2,7 +2,7 @@
 import { revalidatePath } from 'next/cache';
 import { requireStaff, audit } from '@/lib/auth';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { emailList, sendSheet, shiftTimes, clock, type SendKind } from '@/lib/signinSheet';
+import { emailList, sendSheet, shiftTimes, clock, setNotComing, type SendKind } from '@/lib/signinSheet';
 import { londonToDate } from '@/lib/when';
 
 type Result = { ok: boolean; error?: string; message?: string };
@@ -99,4 +99,18 @@ export async function editSigninEntry(shiftId: string, key: string, p: { inTime:
   revalidatePath(`/shifts/${shiftId}`);
   revalidatePath('/signin');
   return { ok: true, message: `Saved. ${who}’s times are marked as corrected by the office on the sheet.` };
+}
+
+/** Office: take a booked person off the sheet as not coming (stays booked), or put them back. */
+export async function setOffSheet(shiftId: string, tempId: string, off: boolean): Promise<Result> {
+  const { supabase, profile } = await requireStaff();
+  const { data: o } = await supabase.from('offers').select('temps(first_name,last_name),shifts(client,site,shift_date)').eq('shift_id', shiftId).eq('temp_id', tempId).eq('status', 'accepted').maybeSingle();
+  if (!o) return { ok: false, error: 'They’re not booked on this shift.' };
+  const err = await setNotComing(createAdminClient(), shiftId, tempId, off, { profileId: profile.id, name: profile.full_name });
+  if (err) return { ok: false, error: err };
+  const t = o.temps as unknown as { first_name: string; last_name: string }, sh = o.shifts as unknown as { client: string; site: string; shift_date: string };
+  await audit(supabase, profile.id, off ? 'signin.not_coming' : 'signin.put_back', `${t.first_name} ${t.last_name} ${off ? 'taken off' : 'put back on'} the ${sh.client} ${sh.site} sign-in sheet (${sh.shift_date})`);
+  revalidatePath(`/signin/${shiftId}`);
+  revalidatePath(`/temps/${tempId}`);
+  return { ok: true, message: off ? 'Taken off the sheet. They stay booked; the client won’t see them.' : 'Back on the sheet.' };
 }

@@ -37,7 +37,7 @@ export default async function SigninPage({ searchParams }: { searchParams: { shi
       {chosen && <>
         <h2 className="sech" style={{ margin: 0 }}>{label(chosen)}</h2>
         {!people.length && <p className="alert">Nobody is booked on this shift yet. Add people by hand below, or call the office.</p>}
-        <SigninList shiftId={chosen.id} people={people} />
+        <SigninList shiftId={chosen.id} people={people} removed={sheet?.removed ?? []} />
         <p className="note">If the office books someone on, they appear here within 30 seconds.</p>
       </>}
     </div></main>

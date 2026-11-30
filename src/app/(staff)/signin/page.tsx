@@ -36,16 +36,21 @@ export default async function SigninsPage({ searchParams }: { searchParams: { d?
   const noSheet = (noSheetRaw ?? []) as { id: string; client: string; site: string; start_time: string; end_time: string; heads: number }[];
   const ids = shifts.map((s) => s.id);
   // Counts only: names are on each sheet's own page.
+  // removed_at needs the not-coming SQL; fall back to the older columns until it's run.
+  const entriesQ = async () => {
+    const r = await supabase.from('signin_entries').select('shift_id,temp_id,in_at,out_at,removed_at').in('shift_id', ids);
+    return r.error ? supabase.from('signin_entries').select('shift_id,temp_id,in_at,out_at').in('shift_id', ids) : r;
+  };
   const [{ data: oRaw }, { data: eRaw, error }, { data: sheets }] = ids.length
     ? await Promise.all([
         supabase.from('offers').select('shift_id').in('shift_id', ids).eq('status', 'accepted'),
-        supabase.from('signin_entries').select('shift_id,temp_id,in_at,out_at').in('shift_id', ids),
+        entriesQ(),
         supabase.from('signin_sheets').select('shift_id,prealert_sent_at,final_sent_at,final_to,last_error').in('shift_id', ids),
       ])
     : [{ data: [] }, { data: [], error: null }, { data: [] }];
   const bookedN = new Map<string, number>();
   for (const o of (oRaw ?? []) as { shift_id: string }[]) bookedN.set(o.shift_id, (bookedN.get(o.shift_id) ?? 0) + 1);
-  const ent = (eRaw ?? []) as { shift_id: string; temp_id: string | null; in_at: string | null; out_at: string | null }[];
+  const ent = (eRaw ?? []) as { shift_id: string; temp_id: string | null; in_at: string | null; out_at: string | null; removed_at?: string | null }[];
   const sheet = new Map((sheets ?? []).map((x) => [x.shift_id as string, x as { prealert_sent_at: string | null; final_sent_at: string | null; final_to: string | null; last_error: string | null }]));
 
   const tiles = shifts.map((s) => {
@@ -55,7 +60,7 @@ export default async function SigninsPage({ searchParams }: { searchParams: { d?
     const walkIns = mine.filter((e) => !e.temp_id).length;
     const ins = mine.filter((e) => e.in_at).length, outs = mine.filter((e) => e.out_at).length;
     const sh = sheet.get(s.id);
-    const booked = bookedN.get(s.id) ?? 0;
+    const booked = (bookedN.get(s.id) ?? 0) - mine.filter((e) => e.temp_id && e.removed_at).length;
     const sent = !!sh?.final_sent_at;
     // What needs doing, most urgent first.
     const status: [string, string] = sent ? ['ok', `Submitted ${fmtDateTime(sh!.final_sent_at!)}`]

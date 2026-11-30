@@ -53,6 +53,9 @@ export default async function TempRecordPage({ params }: { params: { id: string 
     .select('driving_licence_no,driving_categories,driving_points,driving_check_code,driving_check_code_at,licence_checked_at,licence_checked_by,licence_check_notes')
     .eq('temp_id', t.id).maybeSingle();
   const isDriver = (t.job_types ?? []).includes('Driving') || !!drv?.driving_licence_no;
+  // Days they were taken off a sign-in sheet at site as not coming (needs the not-coming SQL; skipped quietly before).
+  const { data: offRows } = await supabase.from('signin_entries').select('shift_id,removed_note,removed_at').eq('temp_id', t.id).not('removed_at', 'is', null);
+  const offSheet = new Map(((offRows ?? []) as { shift_id: string; removed_note: string | null }[]).map((r) => [r.shift_id, r.removed_note ?? 'Taken off the sign-in sheet']));
   const codeAge = drv?.driving_check_code_at ? Math.floor((Date.now() - Date.parse(drv.driving_check_code_at)) / 864e5) : null;
   const name = (id: string | null) => (id ? users?.find((u) => u.id === id)?.full_name ?? 'Former consultant' : 'Candidate');
   // What clients said about them: attendance, ratings and anyone who asked not to have them back.
@@ -333,7 +336,8 @@ export default async function TempRecordPage({ params }: { params: { id: string 
               <tbody>
                 {(offers ?? []).map((o) => {
                   const s = o.shifts as unknown as { id: string; client: string; shift_date: string; start_time: string; end_time: string } | null;
-                  return s ? <tr key={o.id}><td><Link href={`/shifts/${s.id}`}>{s.client}</Link><br /><span className="note">{shiftWhen(s)}</span></td><td style={{ textAlign: 'right' }}><span className={`pill ${o.status === 'accepted' ? 'ok' : o.status === 'noshow' ? 'bad' : 'mute'}`}>{OFFER[o.status]}</span></td></tr> : null;
+                  const off = s ? offSheet.get(s.id) : undefined;
+                  return s ? <tr key={o.id}><td><Link href={`/shifts/${s.id}`}>{s.client}</Link><br /><span className="note">{shiftWhen(s)}</span></td><td style={{ textAlign: 'right' }}><span className={`pill ${o.status === 'accepted' ? 'ok' : o.status === 'noshow' ? 'bad' : 'mute'}`}>{OFFER[o.status]}</span>{off && <><br /><span className="pill warn" title={off}>Taken off at site</span><br /><span className="note">{off}</span></>}</td></tr> : null;
                 })}
                 {!offers?.length && <tr><td className="note">No shifts offered yet.</td></tr>}
               </tbody>

@@ -16,7 +16,7 @@ import { sameClient } from './siteData';
  */
 
 export const AGENCY = 'Staff Selection UK';
-export const TRAVEL = ['Walk', 'Cycle', 'Car', 'Passenger', 'Other'] as const;
+export const TRAVEL = ['Walk', 'Cycle', 'Car', 'Passenger', 'Taxi', 'Other'] as const;
 export const DEFAULT_AREA = 'TO BE DEPLOYED ON SITE';
 export const PRE_ALERT_MINS = 120; // pre-alert is due 2 hours before start (the office checks and sends it)
 
@@ -33,6 +33,8 @@ export type SheetRow = {
 export type SheetData = {
   shift: Shift; pool: SitePool | null; siteName: string; dateLabel: string; shiftLabel: string;
   start: Date; end: Date; rows: SheetRow[];
+  /** Booked but taken off the sheet as not coming (by the site or the office). Not on the client's sheet. */
+  removed: { key: string; name: string }[];
 };
 export type SheetStatus = { prealert_sent_at: string | null; prealert_to: string | null; final_sent_at: string | null; final_to: string | null; last_error: string | null };
 
@@ -106,7 +108,10 @@ export async function loadSheet(db: SupabaseClient, shiftId: string): Promise<Sh
   }
 
   const shiftLabel = `${ampm(shift.start_time)} - ${ampm(shift.end_time)}`;
-  const rows: SheetRow[] = booked.map((o) => {
+  // Taken off the sheet as not coming: kept apart so they can be put back, never sent to the client.
+  const isRemoved = (tempId: string) => !!(ent.get(tempId) as { removed_at?: string } | undefined)?.removed_at;
+  const removed = booked.filter((o) => isRemoved(o.temp_id)).map((o) => ({ key: o.temp_id, name: `${o.temps!.first_name} ${o.temps!.last_name}`.trim() })).sort((a, b) => a.name.localeCompare(b.name));
+  const rows: SheetRow[] = booked.filter((o) => !isRemoved(o.temp_id)).map((o) => {
     const e = ent.get(o.temp_id) as { travel?: string; vehicle?: string; work_area?: string; in_sig?: string; in_at?: string; out_sig?: string; out_at?: string; break_mins?: number; edited_at?: string } | undefined;
     const last = lastTravel.get(o.temp_id);
     return {
@@ -126,14 +131,14 @@ export async function loadSheet(db: SupabaseClient, shiftId: string): Promise<Sh
   rows.sort((a, b) => Number(a.addedOnSite) - Number(b.addedOnSite) || a.name.localeCompare(b.name));
   const { start, end } = shiftTimes(shift);
   const [y, m, d] = shift.shift_date.split('-');
-  return { shift, pool, siteName: pool?.signin_name?.trim() || `${shift.client} ${shift.site}`.trim(), dateLabel: `${d}.${m}.${y}`, shiftLabel, start, end, rows };
+  return { shift, pool, siteName: pool?.signin_name?.trim() || `${shift.client} ${shift.site}`.trim(), dateLabel: `${d}.${m}.${y}`, shiftLabel, start, end, rows, removed };
 }
 
 // ---------- PDF (A4 landscape, same columns as the paper sheet) ----------
 
 const COLS: { h: string; w: number }[] = [
   { h: '#', w: 18 }, { h: 'Name', w: 110 }, { h: 'Weeks worked', w: 40 }, { h: 'Admin use only', w: 44 }, { h: 'Badge number', w: 46 },
-  { h: 'Work area', w: 70 }, { h: 'Shift', w: 58 }, { h: 'Walk / cycle / car / passenger / other', w: 58 }, { h: 'Registration / make / model', w: 62 },
+  { h: 'Work area', w: 70 }, { h: 'Shift', w: 58 }, { h: 'Walk / cycle / car / passenger / taxi / other', w: 58 }, { h: 'Registration / make / model', w: 62 },
   { h: 'Signature in', w: 80 }, { h: 'Time in', w: 36 }, { h: 'Signature out', w: 80 }, { h: 'Time out', w: 36 }, { h: 'Break', w: 34 },
 ];
 
@@ -266,7 +271,7 @@ export async function sheetXlsx(d: SheetData): Promise<Buffer> {
   warn.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
   warn.border = box;
 
-  const heads = ['Name', 'Number of weeks worked', 'ADMIN USE ONLY!', 'BADGE NUMBER', 'WORK AREA', 'SHIFT', 'Walk / cycle / car / passenger / other', 'Registration / make / model', 'SIGNATURE IN', 'TIME IN', 'SIGNATURE OUT', 'TIME OUT', 'BREAK'];
+  const heads = ['Name', 'Number of weeks worked', 'ADMIN USE ONLY!', 'BADGE NUMBER', 'WORK AREA', 'SHIFT', 'Walk / cycle / car / passenger / taxi / other', 'Registration / make / model', 'SIGNATURE IN', 'TIME IN', 'SIGNATURE OUT', 'TIME OUT', 'BREAK'];
   const hr = ws.getRow(8);
   hr.height = 45;
   heads.forEach((h, i) => {
@@ -394,11 +399,13 @@ export async function runMissingAlerts(db: SupabaseClient, now = new Date()) {
     if (!claimed?.length) continue;
     const [{ data: offers }, { data: ents }] = await Promise.all([
       db.from('offers').select('temp_id,temps(first_name,last_name)').eq('shift_id', s.id).eq('status', 'accepted'),
-      db.from('signin_entries').select('temp_id,in_at').eq('shift_id', s.id).not('in_at', 'is', null),
+      db.from('signin_entries').select('*').eq('shift_id', s.id),
     ]);
-    const signedIn = new Set((ents ?? []).filter((e) => e.temp_id).map((e) => e.temp_id as string));
-    const extra = (ents ?? []).filter((e) => !e.temp_id).length;
-    const booked = ((offers ?? []) as unknown as { temp_id: string; temps: { first_name: string; last_name: string } | null }[]).filter((o) => o.temps);
+    const all = (ents ?? []) as { temp_id: string | null; in_at: string | null; removed_at?: string | null }[];
+    const signedIn = new Set(all.filter((e) => e.temp_id && e.in_at).map((e) => e.temp_id as string));
+    const notComing = new Set(all.filter((e) => e.temp_id && e.removed_at).map((e) => e.temp_id as string));
+    const extra = all.filter((e) => !e.temp_id && e.in_at).length;
+    const booked = ((offers ?? []) as unknown as { temp_id: string; temps: { first_name: string; last_name: string } | null }[]).filter((o) => o.temps && !notComing.has(o.temp_id));
     if (!booked.length && !extra) continue;
     const missing = booked.filter((o) => !signedIn.has(o.temp_id)).map((o) => `${o.temps!.first_name} ${o.temps!.last_name}`).sort();
     const inCount = booked.length - missing.length;
@@ -409,4 +416,26 @@ export async function runMissingAlerts(db: SupabaseClient, now = new Date()) {
     if (await pushAdmins(db, 'missing', { title, body, url: `/signin/${s.id}`, tag: `missing-${s.id}` })) alerts++;
   }
   return { alerts };
+}
+
+// ---------- not coming: take someone off the sheet (stays booked; client never sees them) ----------
+
+/**
+ * Take a booked person off the sheet as not coming, or put them back. Only before they've signed in.
+ * `by` is who did it, for the note on their file. Returns an error message, or null when done.
+ */
+export async function setNotComing(db: SupabaseClient, shiftId: string, tempId: string, off: boolean, by: { siteId?: string; profileId?: string; name: string }): Promise<string | null> {
+  const { data: e, error: readErr } = await db.from('signin_entries').select('*').eq('shift_id', shiftId).eq('temp_id', tempId).maybeSingle();
+  if (readErr) return 'Couldn’t save. Has supabase/2026-11-30-signin-not-coming.sql been run in Supabase?';
+  const row = e as { in_at?: string | null; removed_at?: string | null } | null;
+  if (off && row?.in_at) return 'They’ve already signed in. Undo that first.';
+  const now = new Date().toISOString();
+  const when = clock(now);
+  const change = off
+    ? { removed_at: now, removed_note: `Taken off at site by ${by.name} at ${when}`, removed_by_site: by.siteId ?? null, removed_by: by.profileId ?? null, updated_at: now }
+    : { removed_at: null, removed_note: null, removed_by_site: null, removed_by: null, updated_at: now };
+  const { error } = row
+    ? await db.from('signin_entries').update(change).eq('shift_id', shiftId).eq('temp_id', tempId)
+    : await db.from('signin_entries').insert({ shift_id: shiftId, temp_id: tempId, ...change });
+  return error ? 'Couldn’t save. Has supabase/2026-11-30-signin-not-coming.sql been run in Supabase?' : null;
 }

@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
 import { fmtDate, fmtDateTime } from '@/lib/format';
 import { ampm, clock, shiftTimes, poolForShift, emailList, PRE_ALERT_MINS } from '@/lib/signinSheet';
-import { SendSigninButton, EditEntry, SheetToggle } from '../SigninControls';
+import { SendSigninButton, EditEntry, SheetToggle, OffSheetButton } from '../SigninControls';
 import { AutoRefresh } from '../../shifts/[id]/BoardActions';
 import { AddToShift } from '../../shifts/[id]/AddToShift';
 
@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sign-in sheet | ShiftReady' };
 
 type Offer = { temp_id: string; temps: { first_name: string; last_name: string } | null };
-type Entry = { id: string; name: string | null; temp_id: string | null; in_at: string | null; out_at: string | null; break_mins: number | null; travel: string | null; edited_at: string | null };
+type Entry = { id: string; name: string | null; temp_id: string | null; in_at: string | null; out_at: string | null; break_mins: number | null; travel: string | null; edited_at: string | null; removed_at?: string | null; removed_note?: string | null };
 
 /** One sign-in sheet: everyone on it, live times, corrections, send, last-minute adds. Refreshes every 15 seconds. */
 export default async function SheetPage({ params }: { params: { shiftId: string } }) {
@@ -20,7 +20,7 @@ export default async function SheetPage({ params }: { params: { shiftId: string 
   if (!s) notFound();
   const [{ data: oRaw }, { data: eRaw }, { data: sh }, pool] = await Promise.all([
     supabase.from('offers').select('temp_id,temps(first_name,last_name)').eq('shift_id', s.id).eq('status', 'accepted'),
-    supabase.from('signin_entries').select('id,name,temp_id,in_at,out_at,break_mins,travel,edited_at').eq('shift_id', s.id),
+    supabase.from('signin_entries').select('*').eq('shift_id', s.id),
     supabase.from('signin_sheets').select('prealert_sent_at,prealert_to,final_sent_at,final_to,last_error').eq('shift_id', s.id).maybeSingle(),
     poolForShift(supabase, s).catch(() => null),
   ]);
@@ -29,9 +29,12 @@ export default async function SheetPage({ params }: { params: { shiftId: string 
   const st = now < start.getTime() ? 'upcoming' : now < end.getTime() ? 'live' : 'done';
   const entries = (eRaw ?? []) as Entry[];
   const byTemp = new Map(entries.filter((e) => e.temp_id).map((e) => [e.temp_id as string, e]));
-  const people = ((oRaw ?? []) as unknown as Offer[]).filter((o) => o.temps)
+  const all = ((oRaw ?? []) as unknown as Offer[]).filter((o) => o.temps)
     .map((o) => ({ id: o.temp_id, name: `${o.temps!.first_name} ${o.temps!.last_name}`, e: byTemp.get(o.temp_id), onSite: false }))
     .sort((a, b) => a.name.localeCompare(b.name));
+  // Taken off as not coming: still booked, but not on the client's sheet.
+  const offSheet = all.filter((p) => p.e?.removed_at);
+  const people = all.filter((p) => !p.e?.removed_at);
   const booked = people.length;
   // Written on by the site supervisor: not booked in ShiftReady.
   const walkIns = entries.filter((e) => !e.temp_id).map((e) => ({ id: `w:${e.id}`, name: e.name ?? '', e, onSite: true }));
@@ -81,14 +84,23 @@ export default async function SheetPage({ params }: { params: { shiftId: string 
                 <td data-l="Out">{p.e?.out_at ? clock(p.e.out_at) : p.e?.in_at ? <span className="pill blue">On site</span> : '–'}</td>
                 <td data-l="Break">{p.e?.break_mins != null ? `${p.e.break_mins} min` : '–'}</td>
                 <td data-l="Travel">{p.e?.travel ?? '–'}{p.e?.edited_at && <> <span className="pill mute">Corrected</span></>}</td>
-                <td>{st !== 'upcoming' && <EditEntry shiftId={s.id} rowKey={p.id} name={p.name} inTime={clock(p.e?.in_at ?? null)} outTime={clock(p.e?.out_at ?? null)} breakMins={p.e?.break_mins != null ? String(p.e.break_mins) : ''} />}</td>
+                <td style={{ whiteSpace: 'nowrap' }}>{!p.onSite && !p.e?.in_at && <OffSheetButton shiftId={s.id} tempId={p.id} off={false} />}{' '}{st !== 'upcoming' && <EditEntry shiftId={s.id} rowKey={p.id} name={p.name} inTime={clock(p.e?.in_at ?? null)} outTime={clock(p.e?.out_at ?? null)} breakMins={p.e?.break_mins != null ? String(p.e.break_mins) : ''} />}</td>
               </tr>
             ))}</tbody>
           </table></div>
         )}
+        {offSheet.length > 0 && (
+          <div style={{ marginTop: 12 }}>
+            <h3 style={{ margin: '0 0 6px' }}>Taken off the sheet <span className="note">({offSheet.length}): still booked, not sent to the client</span></h3>
+            <div className="tablewrap"><table className="cards"><tbody>{offSheet.map((p) => (
+              <tr key={p.id}><td><s>{p.name}</s><br /><span className="note">{p.e?.removed_note ?? 'Taken off the sheet'}</span></td>
+                <td style={{ textAlign: 'right' }}><OffSheetButton shiftId={s.id} tempId={p.id} off /></td></tr>
+            ))}</tbody></table></div>
+          </div>
+        )}
         {st !== 'done' && !cancelled && (
           <details style={{ marginTop: 10 }}><summary className="note" style={{ cursor: 'pointer' }}>+ Add someone last minute</summary>
-            <AddToShift id={s.id} full={booked >= s.heads} lastMinute />
+            <AddToShift id={s.id} full={all.length >= s.heads} lastMinute />
           </details>
         )}
       </section>
