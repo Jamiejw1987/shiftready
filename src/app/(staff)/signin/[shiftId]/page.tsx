@@ -64,7 +64,8 @@ export default async function SheetPage({ params }: { params: { shiftId: string 
         {!s.signin_sheet && <p className="alert" style={{ marginTop: 10 }}>This shift doesn’t have a sign-in sheet switched on, so it isn’t on the site tablet. <SheetToggle shiftId={s.id} on={false} /></p>}
         {sh?.last_error && <p className="alert bad">{sh.last_error}</p>}
         <div className="btnrow" style={{ marginTop: 10 }}>
-          <a className="btn ghost small" href={`/api/signin/${s.id}`} target="_blank" rel="noreferrer">View PDF</a>
+          <Link className="btn ghost small" href={`/signin/${s.id}/view`}>View sheet</Link>
+          <a className="btn ghost small" href={`/api/signin/${s.id}?dl=1`}>Download PDF</a>
           <a className="btn ghost small" href={`/api/signin/${s.id}?f=xlsx`}>Download Excel</a>
           {people.length > 0 && <SendSigninButton shiftId={s.id} kind="prealert" emails={contacts} sentTo={sh?.prealert_to} label={sh?.prealert_sent_at ? 'Resend pre-alert' : 'Check and send pre-alert'} />}
           {ins > 0 && <SendSigninButton shiftId={s.id} kind="final" emails={contacts} sentTo={sh?.final_to} label={sh?.final_sent_at ? 'Resend completed sheet' : 'Check and send completed sheet'} />}

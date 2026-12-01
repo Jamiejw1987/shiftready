@@ -18,5 +18,5 @@ export async function GET(req: NextRequest, { params }: { params: { shiftId: str
   if (req.nextUrl.searchParams.get('f') === 'xlsx') {
     return new NextResponse(await sheetXlsx(d), { headers: { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Content-Disposition': `attachment; filename="${base}.xlsx"`, 'Cache-Control': 'no-store' } });
   }
-  return new NextResponse(Buffer.from(await sheetPdf(d)), { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="${base}.pdf"`, 'Cache-Control': 'no-store' } });
+  return new NextResponse(Buffer.from(await sheetPdf(d)), { headers: { 'Content-Type': 'application/pdf', 'Content-Disposition': `${req.nextUrl.searchParams.get('dl') ? 'attachment' : 'inline'}; filename="${base}.pdf"`, 'Cache-Control': 'no-store' } });
 }

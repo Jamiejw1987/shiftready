@@ -55,7 +55,8 @@ export async function SigninPanel({ supabase, shift, booked }: { supabase: Supab
       )}
       <div className="btnrow" style={{ marginTop: 10 }}>
         <Link className="btn ghost small" href={`/signin/${shift.id}`}>Open sign-in sheet</Link>
-        <a className="btn ghost small" href={`/api/signin/${shift.id}`} target="_blank" rel="noreferrer">View PDF</a>
+        <Link className="btn ghost small" href={`/signin/${shift.id}/view`}>View sheet</Link>
+        <a className="btn ghost small" href={`/api/signin/${shift.id}?dl=1`}>Download PDF</a>
         <a className="btn ghost small" href={`/api/signin/${shift.id}?f=xlsx`}>Download Excel</a>
         {rows.length > 0 && <SendSigninButton shiftId={shift.id} kind="prealert" emails={to.join(', ')} sentTo={sheet?.prealert_to} label={sheet?.prealert_sent_at ? 'Resend pre-alert' : 'Send pre-alert now'} />}
         {inCount > 0 && <SendSigninButton shiftId={shift.id} kind="final" emails={to.join(', ')} sentTo={sheet?.final_to} label={sheet?.final_sent_at ? 'Resend completed sheet' : 'Check and send completed sheet'} />}

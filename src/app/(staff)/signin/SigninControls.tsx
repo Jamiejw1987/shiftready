@@ -38,7 +38,7 @@ export function SendSigninButton({ shiftId, kind, label, emails, sentTo }: { shi
   return (
     <div className="compose" style={{ display: 'flex', flexDirection: 'column', gap: 8, width: '100%', maxWidth: 560, marginTop: 6 }}>
       <b>{kind === 'final' ? 'Send the completed sheet' : 'Send the pre-alert sheet'}</b>
-      <p className="note" style={{ margin: 0 }}>Check it first: <a href={`/api/signin/${shiftId}`} target="_blank" rel="noreferrer">open the PDF</a>. It goes as a PDF and an Excel file.</p>
+      <p className="note" style={{ margin: 0 }}>Check it first: <a href={`/signin/${shiftId}/view`}>view the sheet</a>. It goes as a PDF and an Excel file.</p>
       <div className="f"><label className="l" htmlFor={`to-${shiftId}-${kind}`}>Send to (separate emails with commas)</label>
         <input id={`to-${shiftId}-${kind}`} value={to} onChange={(e) => setTo(e.target.value)} placeholder="name@client.com" /></div>
       {msg && <p className={msg.ok ? 'okmsg' : 'err'}>{msg.text}</p>}
