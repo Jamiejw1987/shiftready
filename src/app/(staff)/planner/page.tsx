@@ -53,6 +53,8 @@ export default async function PlannerPage({ searchParams }: { searchParams: { d?
     ? `Week of ${nice(from, { day: 'numeric', month: 'short' })}`
     : `${day === today ? 'Today · ' : day === addDays(today, 1) ? 'Tomorrow · ' : ''}${nice(day, { weekday: 'long', day: 'numeric', month: 'short' })}`;
 
+  // Long shifts show the first few names, then "See N more".
+  const SHOW = 6;
   const person = (o: Offer) => {
     const name = o.temps ? `${o.temps.first_name} ${o.temps.last_name}`.trim() : 'Unknown';
     const mark = o.status === 'noshow' ? ['bad', 'no-show'] : o.checkin_reply === 'yes' || o.checkin_reply === 'phone' ? ['ok', '✓'] : o.checkin_reply === 'no' ? ['bad', 'can’t make it'] : o.checkin_sent_at ? ['warn', '?'] : o.awaiting_confirm ? ['warn', 'to confirm'] : null;
@@ -107,7 +109,13 @@ export default async function PlannerPage({ searchParams }: { searchParams: { d?
                       <Link href={`/shifts/${s.id}`} className="pl-cover" aria-label={`Open the ${hhmm(s.start_time)} ${s.job_type} shift`} />
                       <div className="pl-top"><b>{hhmm(s.start_time)}–{hhmm(s.end_time)}</b><span>{f}/{s.heads}</span></div>
                       <div className="pl-job">{s.job_type}</div>
-                      {names.map(person)}
+                      {names.slice(0, SHOW).map(person)}
+                      {names.length > SHOW && (
+                        <details className="pl-more">
+                          <summary>See {names.length - SHOW} more</summary>
+                          {names.slice(SHOW).map(person)}
+                        </details>
+                      )}
                       {f < s.heads && <div className="pl-gap">{s.heads - f} to fill{standby ? ` · ${standby} on standby` : ''}</div>}
                     </div>
                   );

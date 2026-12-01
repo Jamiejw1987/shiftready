@@ -503,3 +503,11 @@ table.pool tfoot .pool-total td b { font-size: 16px; }
 .regdays i { font-style: normal; width: 20px; height: 20px; display: inline-grid; place-items: center; border-radius: 5px; font-size: 11px; font-weight: 700; background: var(--bg); color: var(--muted); border: 1px solid var(--line); }
 .regdays i.on { background: var(--ok); color: #fff; border-color: var(--ok); }
 .regdays .note { margin-left: 4px; }
+
+/* Planner: "See N more" names on a shift (sits above the shift's tap-through link) */
+.pl-shift .pl-more { position: relative; z-index: 1; margin-top: 2px; }
+.pl-shift .pl-more summary { cursor: pointer; color: var(--blue-deep); font-weight: 700; font-size: 12px; list-style: none; padding: 2px 0; }
+.pl-shift .pl-more summary::-webkit-details-marker { display: none; }
+.pl-shift .pl-more summary::before { content: '▸ '; }
+.pl-shift .pl-more[open] summary::before { content: '▾ '; }
+.pl-shift .pl-more[open] summary { margin-bottom: 2px; }
