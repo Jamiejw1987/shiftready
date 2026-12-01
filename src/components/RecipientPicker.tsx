@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { TempLink } from './TempLink';
 
-export type PickTemp = { id: string; name: string; miles: number; leftOut?: boolean };
+export type PickTemp = { id: string; name: string; miles: number; leftOut?: boolean; worked?: number; offers?: number; replied?: boolean };
 
 /**
  * "Who it goes to": the temps a shift offer would be sent to, nearest first, each with a tick.
@@ -25,6 +25,10 @@ export function RecipientPicker({ temps, excluded, setExcluded, startOpen = fals
     if (next.has(id)) next.delete(id); else next.add(id);
     setExcluded(next);
   };
+  // Never worked for us / never replied to a shift text: the people who cost texts and don't respond.
+  const never = temps.filter((t) => t.worked === 0);
+  const silent = temps.filter((t) => !t.replied && (t.offers ?? 0) > 0);
+  const untick = (list: PickTemp[]) => { const next = new Set(excluded); list.forEach((t) => next.add(t.id)); setExcluded(next); };
   const setAll = (on: boolean) => {
     const next = new Set(excluded);
     for (const t of shown) if (on) next.delete(t.id); else next.add(t.id);
@@ -44,6 +48,8 @@ export function RecipientPicker({ temps, excluded, setExcluded, startOpen = fals
             <div className="btnrow">
               <button type="button" className="btn ghost small" onClick={() => setAll(true)}>Tick all{q ? ' shown' : ''}</button>
               <button type="button" className="btn ghost small" onClick={() => setAll(false)}>Untick all{q ? ' shown' : ''}</button>
+              {never.length > 0 && <button type="button" className="btn ghost small" onClick={() => untick(never)}>Untick never worked for us ({never.length})</button>}
+              {silent.length > 0 && <button type="button" className="btn ghost small" onClick={() => untick(silent)}>Untick never replied ({silent.length})</button>}
             </div>
           </div>
           <ul className="pick-list">
@@ -51,7 +57,10 @@ export function RecipientPicker({ temps, excluded, setExcluded, startOpen = fals
               <li key={t.id}>
                 <label className={excluded.has(t.id) ? 'off' : ''}>
                   <input type="checkbox" checked={!excluded.has(t.id)} onChange={() => toggle(t.id)} />
-                  <span className="pick-name"><TempLink id={t.id} newTab>{t.name}</TempLink>{t.leftOut && <span className="pill mute" style={{ marginLeft: 6 }}>left out last time</span>}</span>
+                  <span className="pick-name"><TempLink id={t.id} newTab>{t.name}</TempLink>{t.leftOut && <span className="pill mute" style={{ marginLeft: 6 }}>left out last time</span>}
+                    {t.worked != null && (t.worked > 0 ? <span className="pill ok" style={{ marginLeft: 6 }} title="Shifts worked for us">Worked {t.worked}</span>
+                      : <span className="pill mute" style={{ marginLeft: 6 }}>Never worked</span>)}
+                    {t.replied === false && (t.offers ?? 0) > 0 && <span className="pill warn" style={{ marginLeft: 6 }} title={`Sent ${t.offers} shift text${t.offers === 1 ? '' : 's'}, never replied`}>No replies ({t.offers})</span>}</span>
                   <span className="pick-mi">{t.miles} mi</span>
                 </label>
               </li>

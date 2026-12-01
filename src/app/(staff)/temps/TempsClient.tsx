@@ -12,7 +12,7 @@ import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPo
 
 export type TempRow = {
   id: string; first_name: string; last_name: string; mobile: string; postcode: string | null;
-  lat: number | null; lng: number | null; job_types: string[]; status: 'pending' | 'active' | 'hold' | 'out'; wa_status?: 'unknown' | 'yes' | 'no'; hours_cap?: number | null; no_comms?: boolean;
+  lat: number | null; lng: number | null; job_types: string[]; status: 'pending' | 'active' | 'hold' | 'out'; wa_status?: 'unknown' | 'yes' | 'no'; hours_cap?: number | null; no_comms?: boolean; worked?: number; offers?: number; replied?: boolean;
   added_by: string | null; created_at: string;
 };
 type User = { id: string; full_name: string };
@@ -107,6 +107,7 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
   const [type, setType] = useState('');
   const [status, setStatus] = useState('');
   const [by, setBy] = useState('all');
+  const [history, setHistory] = useState('');
   const [looking, setLooking] = useState(false);
   async function findNear(v = near) {
     setNearErr('');
@@ -145,17 +146,21 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
       if (type && !(t.job_types ?? []).includes(type)) return false;
       if (status === 'quiet' ? !t.no_comms : status && t.status !== status) return false;
       if (by !== 'all' && t.added_by !== by) return false;
+      if (history === 'worked' && !(t.worked ?? 0)) return false;
+      if (history === 'never' && (t.worked ?? 0) > 0) return false;
+      if (history === 'silent' && (t.replied || !(t.offers ?? 0))) return false;
+      if (history === 'replied' && !t.replied) return false;
       return true;
     }).sort((x, y) => (nearPoint ? (dist(x) ?? 999) - (dist(y) ?? 999) : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [temps, q, area, nearPoint, miles, type, status, by]);
+  }, [temps, q, area, nearPoint, miles, type, status, by, history]);
   const noLocation = useMemo(() => temps.filter((t) => t.lat == null || t.lng == null).length, [temps]);
   // Show the latest 10 until someone searches or filters, then up to 50 at a time.
-  const filtering = Boolean(q.trim() || area.trim() || (nearPoint && miles) || type || status || by !== 'all');
+  const filtering = Boolean(q.trim() || area.trim() || (nearPoint && miles) || type || status || by !== 'all' || history);
   const [limit, setLimit] = useState(10);
-  useEffect(() => setLimit(filtering ? 50 : 10), [filtering, q, area, nearPoint, miles, type, status, by]);
+  useEffect(() => setLimit(filtering ? 50 : 10), [filtering, q, area, nearPoint, miles, type, status, by, history]);
   const visible = shown.slice(0, limit);
-  function clearFilters() { setQ(''); setArea(''); setNear(''); setNearPoint(null); setMiles(''); setType(''); setStatus(''); setBy('all'); }
+  function clearFilters() { setQ(''); setArea(''); setNear(''); setNearPoint(null); setMiles(''); setType(''); setStatus(''); setBy('all'); setHistory(''); }
 
   // ---------- selection & bulk text ----------
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -290,6 +295,14 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
           <div className="f"><label className="l" htmlFor="fStatus">Status</label>
             <select id="fStatus" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option>
               {Object.entries(STATUS).map(([k, [, l]]) => <option key={k} value={k}>{l}</option>)}<option value="quiet">Messages off (ongoing / imported)</option></select></div>
+          <div className="f"><label className="l" htmlFor="fHist">Worked for us</label>
+            <select id="fHist" value={history} onChange={(e) => setHistory(e.target.value)}>
+              <option value="">Anyone</option>
+              <option value="worked">Has worked for us</option>
+              <option value="never">Never worked for us</option>
+              <option value="replied">Has replied to a shift text</option>
+              <option value="silent">Never replied to a shift text</option>
+            </select></div>
           <div className="f"><label className="l" htmlFor="fBy">Added by</label>
             <select id="fBy" value={by} onChange={(e) => setBy(e.target.value)}><option value="all">Everyone</option><option value={me.id}>Me</option>
               {users.filter((u) => u.id !== me.id).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>
@@ -338,7 +351,9 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
                   <td className="mono" data-l="Postcode">{t.postcode}</td>
                   {nearPoint && <td className="num" data-l="Miles">{d != null ? d.toFixed(1) : '-'}</td>}
                   <td className="full">{(t.job_types ?? []).map((x) => <span key={x} className="pill blue" style={{ marginRight: 4 }}>{x}</span>)}</td>
-                  <td><span className={`pill ${k}`}>{l}</span>{t.wa_status === 'yes' && <span className="pill wa" title="Gets messages on WhatsApp" style={{ marginLeft: 4 }}>WhatsApp</span>}{t.hours_cap != null && <span className="pill warn" title="Can't be booked over this many hours a week" style={{ marginLeft: 4 }}>Max {t.hours_cap}h/wk</span>}{t.no_comms && <span className="pill bad" title="Gets no texts, offers or emails from ShiftReady" style={{ marginLeft: 4 }}>Messages off</span>}</td>
+                  <td><span className={`pill ${k}`}>{l}</span>{t.wa_status === 'yes' && <span className="pill wa" title="Gets messages on WhatsApp" style={{ marginLeft: 4 }}>WhatsApp</span>}{t.hours_cap != null && <span className="pill warn" title="Can't be booked over this many hours a week" style={{ marginLeft: 4 }}>Max {t.hours_cap}h/wk</span>}{t.no_comms && <span className="pill bad" title="Gets no texts, offers or emails from ShiftReady" style={{ marginLeft: 4 }}>Messages off</span>}
+                    <br />{(t.worked ?? 0) > 0 ? <span className="pill ok" title="Shifts worked for us" style={{ marginTop: 4 }}>Worked {t.worked}</span> : <span className="pill mute" style={{ marginTop: 4 }}>Never worked</span>}
+                    {!t.replied && (t.offers ?? 0) > 0 && <span className="pill warn" title={`Sent ${t.offers} shift text${t.offers === 1 ? '' : 's'}, never replied`} style={{ marginLeft: 4, marginTop: 4 }}>No replies ({t.offers})</span>}</td>
                   <td className="by" data-l="Added by">{userName(t.added_by)}<small>{new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></td>
                   <td>
                     <div className="btnrow">

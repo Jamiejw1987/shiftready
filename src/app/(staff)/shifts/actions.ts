@@ -11,6 +11,7 @@ import { shiftWhen, JOB_TYPES, PPE_OPTIONS, PASSED_OVER } from '@/lib/format';
 import { bookingsNear, clashes, overCap, capMessage } from '@/lib/clash';
 import { seriesWhen, dayLabel } from '@/lib/series';
 import { randomUUID } from 'crypto';
+import { workHistory } from '@/lib/workHistory';
 import { afterBookingChange, blockedFor, clientAudit, scoresFor } from '@/lib/clients';
 
 export type ShiftInput = {
@@ -31,9 +32,14 @@ export type ShiftInput = {
 };
 
 /** A temp in the "who it goes to" list, before sending. `leftOut`: a consultant unticked them when this shift went out before. */
-export type Recipient = { id: string; name: string; miles: number; leftOut?: boolean };
+export type Recipient = { id: string; name: string; miles: number; leftOut?: boolean; worked?: number; offers?: number; replied?: boolean };
 const asRecipients = (list: { id: string; first_name: string; last_name?: string | null; miles: number }[], leftOut?: Set<string>): Recipient[] =>
   list.map((t) => ({ id: t.id, name: `${t.first_name} ${t.last_name ?? ''}`.trim(), miles: Math.round(t.miles * 10) / 10, ...(leftOut?.has(t.id) ? { leftOut: true } : {}) }));
+/** Adds each person's history (shifts worked, texts sent, ever replied) so the office can leave out people who never respond. */
+async function withHistory(db: Parameters<typeof workHistory>[0], list: Recipient[]) {
+  const h = await workHistory(db, list.map((t) => t.id)).catch(() => new Map());
+  return list.map((t) => { const x = h.get(t.id); return { ...t, worked: x?.worked ?? 0, offers: x?.offers ?? 0, replied: x?.replied ?? false }; });
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuids = (list?: string[]) => [...new Set((list ?? []).filter((x) => UUID.test(x)))];
@@ -104,7 +110,7 @@ export async function previewReach(sitePostcode: string, jobType: string, radius
     busy = list.length - free.length;
     list = free;
   }
-  return { ok: true as const, count: list.length, busy, temps: asRecipients(list) };
+  return { ok: true as const, count: list.length, busy, temps: await withHistory(supabase, asRecipients(list)) };
 }
 
 export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false; error: string } | never> {
@@ -364,7 +370,7 @@ export async function previewMore(shiftId: string, radius: number) {
   if (!(radius > 0 && radius <= 100)) return { ok: false as const, error: 'Radius must be 1 to 100 miles.' };
   const { s, temps, busy, leftOut } = await newTempsFor(supabase, shiftId, radius);
   if (!s) return { ok: false as const, error: 'Shift not found.' };
-  return { ok: true as const, count: temps.length, busy, temps: asRecipients(temps, leftOut) };
+  return { ok: true as const, count: temps.length, busy, temps: await withHistory(supabase, asRecipients(temps, leftOut)) };
 }
 
 /** Sends an open shift to temps who haven't had it yet (e.g. newly added temps, or a wider radius). Nobody gets it twice. */

@@ -1,5 +1,6 @@
 import { requireStaff } from '@/lib/auth';
 import { TempsClient, type TempRow } from './TempsClient';
+import { workHistory } from '@/lib/workHistory';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,6 +34,9 @@ export default async function TempsPage() {
     if (data.length < 1000) break;
   }
   for (const t of temps) t.no_comms = quiet.has(t.id);
+  // Shifts worked for us, shift texts sent and whether they've ever replied: to filter out people who never respond.
+  const history = await workHistory(supabase).catch(() => new Map());
+  for (const t of temps) { const h = history.get(t.id); t.worked = h?.worked ?? 0; t.offers = h?.offers ?? 0; t.replied = h?.replied ?? false; }
   return (
     <TempsClient
       temps={temps}
