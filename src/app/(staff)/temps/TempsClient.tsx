@@ -8,7 +8,7 @@ import { DEFAULT_WELCOME_MESSAGE, welcomeMessageProblems, isDefaultWelcome, rend
 import { JOB_TYPES } from '@/lib/format';
 import { parseCSV, mapRows, type MappedRow } from './csv';
 import { HoldButton } from './HoldButton';
-import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPostcode } from './actions';
+import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPostcode, exportTemps } from './actions';
 
 export type TempRow = {
   id: string; first_name: string; last_name: string; mobile: string; postcode: string | null;
@@ -177,6 +177,20 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
   const recipients = temps.filter((t) => sel.has(t.id) && t.status === 'active' && !t.no_comms);
   const skipped = sel.size - recipients.length;
   const seg = segmentInfo(plainText(body.replace(/\{first\}/g, 'Christopher').replace(/\{link\}/g, 'https://shiftready-tan.vercel.app/me/00000000-0000-0000-0000-000000000000')));
+  function exportSelected() {
+    setBulkMsg(null);
+    start(async () => {
+      const r = await exportTemps([...sel]);
+      if (!r.ok) return setBulkMsg({ ok: false, text: r.error! });
+      const bytes = Uint8Array.from(atob(r.file!), (c) => c.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      const a = document.createElement('a');
+      a.href = url; a.download = `temps-${new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' })}.xlsx`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      setBulkMsg({ ok: true, text: `Exported ${r.count} temp${r.count === 1 ? '' : 's'} to Excel.` });
+    });
+  }
   function sendBulk() {
     start(async () => {
       const r = await sendBulkText(recipients.map((t) => t.id), body);
@@ -321,6 +335,7 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
           <div className="btnrow">
             <button className="btn small" style={{ background: 'transparent', border: '1px solid #3a414c' }} onClick={clearFilters}>Clear filters</button>
             <button className="btn blue small" disabled={!sel.size} onClick={() => { setCompose(true); setBulkMsg(null); if (!body) setBody(TEMPLATES[0][1]); }}>Text selected{sel.size ? ` (${sel.size})` : ''}</button>
+            <button className="btn small" style={{ background: 'transparent', border: '1px solid #3a414c' }} disabled={!sel.size || pending} onClick={exportSelected}>{pending ? 'Working…' : `Export selected to Excel${sel.size ? ` (${sel.size})` : ''}`}</button>
           </div>
         </div>
         {bulkMsg && <p className={bulkMsg.ok ? 'okmsg' : 'err'} style={{ marginBottom: 10 }}>{bulkMsg.text}</p>}

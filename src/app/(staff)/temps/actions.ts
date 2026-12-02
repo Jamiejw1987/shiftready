@@ -8,6 +8,7 @@ import { welcomeText, welcomeWa, appUrl, holdText, unholdText } from '@/lib/text
 import { JOB_TYPES } from '@/lib/format';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { removeTempFiles } from '@/lib/storage';
+import { workHistory } from '@/lib/workHistory';
 import { welcomeMessageProblems, isDefaultWelcome, renderWelcomeMessage } from '@/lib/welcomeMessage';
 
 export type NewTemp = { first: string; last: string; mobile: string; postcode: string; types: string[] };
@@ -184,4 +185,53 @@ export async function sendBulkText(ids: string[], body: string): Promise<Result>
 export async function lookupPostcode(pc: string) {
   await requireStaff();
   return geocodePlace(pc);
+}
+
+/** Builds an Excel file of the ticked temps (contact and work details, no bank or ID data). Logged with the count. */
+export async function exportTemps(ids: string[]): Promise<{ ok: boolean; error?: string; file?: string; count?: number }> {
+  const { supabase, profile } = await requireStaff();
+  const list = [...new Set(ids)].slice(0, 20000);
+  if (!list.length) return { ok: false, error: 'Tick at least one temp to export.' };
+  try {
+    const rows: { id: string; first_name: string; last_name: string; mobile: string; postcode: string | null; job_types: string[] | null; status: string; added_by: string | null; created_at: string; registered_at: string | null }[] = [];
+    for (let i = 0; i < list.length; i += 200) {
+      const { data, error } = await supabase.from('temps')
+        .select('id,first_name,last_name,mobile,postcode,job_types,status,added_by,created_at,registered_at').in('id', list.slice(i, i + 200));
+      if (error) throw error;
+      rows.push(...(data ?? []));
+    }
+    const [{ data: users }, history] = await Promise.all([
+      supabase.from('profiles').select('id,full_name'),
+      workHistory(supabase, list).catch(() => new Map()),
+    ]);
+    const userName = new Map((users ?? []).map((u) => [u.id, u.full_name as string]));
+    const STATUS: Record<string, string> = { pending: 'Awaiting opt-in', active: 'Active', hold: 'On hold', out: 'Opted out' };
+    const day = (v: string | null) => (v ? new Date(v).toLocaleDateString('en-GB', { timeZone: 'Europe/London' }) : '');
+    rows.sort((a, b) => a.last_name.localeCompare(b.last_name) || a.first_name.localeCompare(b.first_name));
+
+    const ExcelJS = (await import('exceljs')).default;
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Temps');
+    ws.columns = [
+      { header: 'First name', key: 'first', width: 16 }, { header: 'Last name', key: 'last', width: 18 },
+      { header: 'Mobile', key: 'mobile', width: 16 }, { header: 'Postcode', key: 'postcode', width: 11 },
+      { header: 'Cleared for', key: 'types', width: 28 }, { header: 'Status', key: 'status', width: 16 },
+      { header: 'Registered', key: 'registered', width: 12 }, { header: 'Shifts worked', key: 'worked', width: 13 },
+      { header: 'Added by', key: 'by', width: 20 }, { header: 'Added on', key: 'added', width: 12 },
+    ];
+    for (const t of rows) ws.addRow({
+      first: t.first_name, last: t.last_name, mobile: displayMobile(t.mobile), postcode: t.postcode ?? '',
+      types: (t.job_types ?? []).join(', '), status: STATUS[t.status] ?? t.status,
+      registered: t.registered_at ? day(t.registered_at) : 'No', worked: history.get(t.id)?.worked ?? 0,
+      by: t.added_by ? userName.get(t.added_by) ?? 'Former consultant' : '', added: day(t.created_at),
+    });
+    ws.getRow(1).font = { bold: true };
+    ws.views = [{ state: 'frozen', ySplit: 1 }];
+    ws.autoFilter = { from: 'A1', to: 'J1' };
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    await audit(supabase, profile.id, 'temps.exported', `Exported ${rows.length} temp${rows.length === 1 ? '' : 's'} to Excel`);
+    return { ok: true, file: buf.toString('base64'), count: rows.length };
+  } catch {
+    return { ok: false, error: 'Couldn’t build the Excel file. Try again.' };
+  }
 }
