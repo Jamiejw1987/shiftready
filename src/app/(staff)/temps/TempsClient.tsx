@@ -8,7 +8,7 @@ import { DEFAULT_WELCOME_MESSAGE, welcomeMessageProblems, isDefaultWelcome, rend
 import { JOB_TYPES } from '@/lib/format';
 import { parseCSV, mapRows, type MappedRow } from './csv';
 import { HoldButton } from './HoldButton';
-import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPostcode, exportTemps } from './actions';
+import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPostcode, exportTemps, loadTempHistory } from './actions';
 
 export type TempRow = {
   id: string; first_name: string; last_name: string; mobile: string; postcode: string | null;
@@ -35,9 +35,13 @@ function areaMatch(pc: string | null, a: string) {
   return out === a || (a.length > out.length && full.startsWith(a));
 }
 
-export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: User[]; me: { id: string; name: string; admin: boolean } }) {
+export function TempsClient({ temps: rawTemps, users, me }: { temps: TempRow[]; users: User[]; me: { id: string; name: string; admin: boolean } }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  // Shift history (worked / texts / replied) arrives after the list, so a slow lookup never holds the page up.
+  const [hist, setHist] = useState<Record<string, [number, number, boolean]> | null>(null);
+  useEffect(() => { let live = true; loadTempHistory().then((h) => live && setHist(h)).catch(() => live && setHist({})); return () => { live = false; }; }, [rawTemps]);
+  const temps = useMemo(() => rawTemps.map((t) => { const h = hist?.[t.id]; return { ...t, worked: h?.[0] ?? 0, offers: h?.[1] ?? 0, replied: h?.[2] ?? false }; }), [rawTemps, hist]);
   const userName = (id: string | null) => users.find((u) => u.id === id)?.full_name ?? 'Former consultant';
 
   // ---------- quick add ----------
@@ -313,7 +317,7 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
           <div className="f"><label className="l" htmlFor="fStatus">Status</label>
             <select id="fStatus" value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Any status</option>
               {Object.entries(STATUS).map(([k, [, l]]) => <option key={k} value={k}>{l}</option>)}<option value="quiet">Messages off (ongoing / imported)</option></select></div>
-          <div className="f"><label className="l" htmlFor="fHist">Worked for us</label>
+          <div className="f"><label className="l" htmlFor="fHist">Worked for us{!hist && <span className="note"> (loading…)</span>}</label>
             <select id="fHist" value={history} onChange={(e) => setHistory(e.target.value)}>
               <option value="">Anyone</option>
               <option value="worked">Has worked for us</option>
@@ -375,7 +379,7 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
                   {nearPoint && <td className="num" data-l="Miles">{d != null ? d.toFixed(1) : '-'}</td>}
                   <td className="full">{(t.job_types ?? []).map((x) => <span key={x} className="pill blue" style={{ marginRight: 4 }}>{x}</span>)}</td>
                   <td><span className={`pill ${k}`}>{l}</span>{t.wa_status === 'yes' && <span className="pill wa" title="Gets messages on WhatsApp" style={{ marginLeft: 4 }}>WhatsApp</span>}{t.hours_cap != null && <span className="pill warn" title="Can't be booked over this many hours a week" style={{ marginLeft: 4 }}>Max {t.hours_cap}h/wk</span>}{t.no_comms && <span className="pill bad" title="Gets no texts, offers or emails from ShiftReady" style={{ marginLeft: 4 }}>Messages off</span>}
-                    <br />{(t.worked ?? 0) > 0 ? <span className="pill ok" title="Shifts worked for us" style={{ marginTop: 4 }}>Worked {t.worked}</span> : <span className="pill mute" style={{ marginTop: 4 }}>Never worked</span>}
+                    <br />{!hist ? null : (t.worked ?? 0) > 0 ? <span className="pill ok" title="Shifts worked for us" style={{ marginTop: 4 }}>Worked {t.worked}</span> : <span className="pill mute" style={{ marginTop: 4 }}>Never worked</span>}
                     {!t.replied && (t.offers ?? 0) > 0 && <span className="pill warn" title={`Sent ${t.offers} shift text${t.offers === 1 ? '' : 's'}, never replied`} style={{ marginLeft: 4, marginTop: 4 }}>No replies ({t.offers})</span>}</td>
                   <td className="by" data-l="Added by">{userName(t.added_by)}<small>{new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></td>
                   <td>

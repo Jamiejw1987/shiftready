@@ -235,3 +235,12 @@ export async function exportTemps(ids: string[]): Promise<{ ok: boolean; error?:
     return { ok: false, error: 'Couldn’t build the Excel file. Try again.' };
   }
 }
+
+/** Each temp's shifts worked, shift texts sent and whether they've ever replied, loaded after the Temps page shows. */
+export async function loadTempHistory(): Promise<Record<string, [number, number, boolean]>> {
+  const { supabase } = await requireStaff();
+  const h = await workHistory(supabase).catch(() => new Map());
+  const out: Record<string, [number, number, boolean]> = {};
+  h.forEach((v, k) => { out[k] = [v.worked, v.offers, v.replied]; });
+  return out;
+}
