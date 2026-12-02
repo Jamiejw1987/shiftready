@@ -10,7 +10,7 @@ export default async function TempsPage() {
   const loadTemps = async () => {
     const all: TempRow[] = [];
     for (let from = 0; ; from += 1000) {
-      const { data } = await supabase.from('temps').select('id,first_name,last_name,mobile,postcode,lat,lng,job_types,status,wa_status,added_by,created_at')
+      const { data } = await supabase.from('temps').select('id,first_name,last_name,mobile,postcode,lat,lng,job_types,status,wa_status,added_by,created_at,registered_at')
         .not('status', 'in', '(invited,review)').order('created_at', { ascending: false }).order('id').range(from, from + 999);
       all.push(...((data ?? []) as TempRow[]));
       if (!data || data.length < 1000 || from > 50000) break;

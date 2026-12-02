@@ -13,7 +13,7 @@ import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPo
 export type TempRow = {
   id: string; first_name: string; last_name: string; mobile: string; postcode: string | null;
   lat: number | null; lng: number | null; job_types: string[]; status: 'pending' | 'active' | 'hold' | 'out'; wa_status?: 'unknown' | 'yes' | 'no'; hours_cap?: number | null; no_comms?: boolean; worked?: number; offers?: number; replied?: boolean;
-  added_by: string | null; created_at: string;
+  added_by: string | null; created_at: string; registered_at?: string | null;
 };
 type User = { id: string; full_name: string };
 
@@ -108,6 +108,7 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
   const [status, setStatus] = useState('');
   const [by, setBy] = useState('all');
   const [history, setHistory] = useState('');
+  const [reg, setReg] = useState('');
   const [looking, setLooking] = useState(false);
   async function findNear(v = near) {
     setNearErr('');
@@ -150,17 +151,20 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
       if (history === 'never' && (t.worked ?? 0) > 0) return false;
       if (history === 'silent' && (t.replied || !(t.offers ?? 0))) return false;
       if (history === 'replied' && !t.replied) return false;
+      if (history === 'regnever' && (!t.registered_at || (t.worked ?? 0) > 0)) return false;
+      if (reg === 'yes' && !t.registered_at) return false;
+      if (reg === 'no' && t.registered_at) return false;
       return true;
     }).sort((x, y) => (nearPoint ? (dist(x) ?? 999) - (dist(y) ?? 999) : 0));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [temps, q, area, nearPoint, miles, type, status, by, history]);
+  }, [temps, q, area, nearPoint, miles, type, status, by, history, reg]);
   const noLocation = useMemo(() => temps.filter((t) => t.lat == null || t.lng == null).length, [temps]);
   // Show the latest 10 until someone searches or filters, then up to 50 at a time.
-  const filtering = Boolean(q.trim() || area.trim() || (nearPoint && miles) || type || status || by !== 'all' || history);
+  const filtering = Boolean(q.trim() || area.trim() || (nearPoint && miles) || type || status || by !== 'all' || history || reg);
   const [limit, setLimit] = useState(10);
-  useEffect(() => setLimit(filtering ? 50 : 10), [filtering, q, area, nearPoint, miles, type, status, by, history]);
+  useEffect(() => setLimit(filtering ? 50 : 10), [filtering, q, area, nearPoint, miles, type, status, by, history, reg]);
   const visible = shown.slice(0, limit);
-  function clearFilters() { setQ(''); setArea(''); setNear(''); setNearPoint(null); setMiles(''); setType(''); setStatus(''); setBy('all'); setHistory(''); }
+  function clearFilters() { setQ(''); setArea(''); setNear(''); setNearPoint(null); setMiles(''); setType(''); setStatus(''); setBy('all'); setHistory(''); setReg(''); }
 
   // ---------- selection & bulk text ----------
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -300,9 +304,13 @@ export function TempsClient({ temps, users, me }: { temps: TempRow[]; users: Use
               <option value="">Anyone</option>
               <option value="worked">Has worked for us</option>
               <option value="never">Never worked for us</option>
+              <option value="regnever">Registered, never worked for us</option>
               <option value="replied">Has replied to a shift text</option>
               <option value="silent">Never replied to a shift text</option>
             </select></div>
+          <div className="f"><label className="l" htmlFor="fReg">Registered</label>
+            <select id="fReg" value={reg} onChange={(e) => setReg(e.target.value)}><option value="">Anyone</option>
+              <option value="yes">Completed registration</option><option value="no">Not registered (added or imported)</option></select></div>
           <div className="f"><label className="l" htmlFor="fBy">Added by</label>
             <select id="fBy" value={by} onChange={(e) => setBy(e.target.value)}><option value="all">Everyone</option><option value={me.id}>Me</option>
               {users.filter((u) => u.id !== me.id).map((u) => <option key={u.id} value={u.id}>{u.full_name}</option>)}</select></div>
