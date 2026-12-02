@@ -47,6 +47,28 @@ export async function findClash(db: SupabaseClient, tempId: string, shift: S & {
   return booked.find((b) => b.id !== shift.id && clashes(b, shift)) ?? null;
 }
 
+/**
+ * Each temp's most recent booked shift in the 3 weeks up to `date` (not cancelled, not `exceptShiftId`), so the office
+ * can leave out people on a different pattern (e.g. someone on nights not sent a days offer).
+ */
+export async function lastShifts(db: SupabaseClient, tempIds: string[], date: string, exceptShiftId?: string) {
+  const from = new Date(Date.parse(date + 'T12:00:00Z') - 21 * 864e5).toISOString().slice(0, 10);
+  const out = new Map<string, S & { id: string }>();
+  for (let i = 0; i < tempIds.length; i += 300) {
+    const { data } = await db.from('offers')
+      .select('temp_id, shifts!inner(id,shift_date,start_time,end_time,status)')
+      .in('temp_id', tempIds.slice(i, i + 300)).eq('status', 'accepted')
+      .gte('shifts.shift_date', from).lte('shifts.shift_date', date).neq('shifts.status', 'cancelled');
+    for (const r of data ?? []) {
+      const s = r.shifts as unknown as S & { id: string };
+      if (s.id === exceptShiftId) continue;
+      const prev = out.get(r.temp_id);
+      if (!prev || s.shift_date + s.start_time > prev.shift_date + prev.start_time) out.set(r.temp_id, s);
+    }
+  }
+  return out;
+}
+
 /* ---------- Weekly hours limit (e.g. students limited to 20 hours a week) ---------- */
 
 /** Monday and Sunday (YYYY-MM-DD) of the week this date falls in. A shift counts in the week it starts. */

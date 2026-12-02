@@ -8,7 +8,8 @@ import { sendMany, sendToTemp } from '@/lib/sms';
 import { offerText, offerWa, promotedText, promotedWa, noShowText, replyAccepted, appUrl, seriesOfferText, seriesBookedText, confirmAskText } from '@/lib/texts';
 import { displayMobile } from '@/lib/phone';
 import { shiftWhen, JOB_TYPES, PPE_OPTIONS, PASSED_OVER } from '@/lib/format';
-import { bookingsNear, clashes, overCap, capMessage } from '@/lib/clash';
+import { bookingsNear, clashes, overCap, capMessage, lastShifts } from '@/lib/clash';
+import { shiftType, type ShiftType } from '@/lib/shiftType';
 import { seriesWhen, dayLabel } from '@/lib/series';
 import { randomUUID } from 'crypto';
 import { workHistory } from '@/lib/workHistory';
@@ -32,13 +33,28 @@ export type ShiftInput = {
 };
 
 /** A temp in the "who it goes to" list, before sending. `leftOut`: a consultant unticked them when this shift went out before. */
-export type Recipient = { id: string; name: string; miles: number; leftOut?: boolean; worked?: number; offers?: number; replied?: boolean };
+export type Recipient = {
+  id: string; name: string; miles: number; leftOut?: boolean; worked?: number; offers?: number; replied?: boolean;
+  /** Their most recent shift in the last 3 weeks was a different pattern (days / afters / nights) from this one. */
+  lastType?: ShiftType; otherShift?: boolean;
+};
 const asRecipients = (list: { id: string; first_name: string; last_name?: string | null; miles: number }[], leftOut?: Set<string>): Recipient[] =>
   list.map((t) => ({ id: t.id, name: `${t.first_name} ${t.last_name ?? ''}`.trim(), miles: Math.round(t.miles * 10) / 10, ...(leftOut?.has(t.id) ? { leftOut: true } : {}) }));
 /** Adds each person's history (shifts worked, texts sent, ever replied) so the office can leave out people who never respond. */
-async function withHistory(db: Parameters<typeof workHistory>[0], list: Recipient[]) {
-  const h = await workHistory(db, list.map((t) => t.id)).catch(() => new Map());
-  return list.map((t) => { const x = h.get(t.id); return { ...t, worked: x?.worked ?? 0, offers: x?.offers ?? 0, replied: x?.replied ?? false }; });
+async function withHistory(db: Parameters<typeof workHistory>[0], list: Recipient[], shift?: { id?: string; shift_date: string; start_time: string }) {
+  const ids = list.map((t) => t.id);
+  const [h, last] = await Promise.all([
+    workHistory(db, ids).catch(() => new Map()),
+    shift ? lastShifts(db, ids, shift.shift_date, shift.id).catch(() => new Map()) : Promise.resolve(new Map()),
+  ]);
+  const type = shift ? shiftType(shift.start_time) : null;
+  return list.map((t) => {
+    const x = h.get(t.id);
+    const l = last.get(t.id) as { start_time: string } | undefined;
+    const lastType = l ? shiftType(l.start_time) : undefined;
+    return { ...t, worked: x?.worked ?? 0, offers: x?.offers ?? 0, replied: x?.replied ?? false,
+      ...(lastType ? { lastType, otherShift: !!type && lastType !== type } : {}) };
+  });
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -94,7 +110,7 @@ async function matchTemps(supabase: Awaited<ReturnType<typeof requireStaff>>['su
 }
 
 /** How many temps a shift would go to, before sending. */
-export async function previewReach(sitePostcode: string, jobType: string, radius: number, requestId?: string, when?: { date: string; start: string; end: string }) {
+export async function previewReach(sitePostcode: string, jobType: string, radius: number, requestId?: string, when?: { date: string; start: string; end: string }, pattern?: { date: string; start: string }) {
   const { supabase } = await requireStaff();
   if (!looksLikePostcode(sitePostcode)) return { ok: false as const, error: 'Enter the site’s full postcode to see who it goes to.' };
   const point = await geocodePostcode(sitePostcode);
@@ -103,14 +119,17 @@ export async function previewReach(sitePostcode: string, jobType: string, radius
   let list = await matchTemps(supabase, point, jobType, radius, clientId);
   // Leave out anyone who already has a shift that day: they won't be sent it.
   let busy = 0;
+  let s: { shift_date: string; start_time: string; end_time: string } | undefined;
   if (when && /^\d{4}-\d{2}-\d{2}$/.test(when.date) && /^\d{2}:\d{2}$/.test(when.start) && /^\d{2}:\d{2}$/.test(when.end)) {
-    const s = { shift_date: when.date, start_time: when.start, end_time: when.end };
+    s = { shift_date: when.date, start_time: when.start, end_time: when.end };
     const booked = await bookingsNear(supabase, list.map((t) => t.id), when.date);
-    const free = list.filter((t) => !(booked.get(t.id) ?? []).some((b) => clashes(b, s)));
+    const free = list.filter((t) => !(booked.get(t.id) ?? []).some((b) => clashes(b, s!)));
     busy = list.length - free.length;
     list = free;
   }
-  return { ok: true as const, count: list.length, busy, temps: await withHistory(supabase, asRecipients(list)) };
+  // Days / afters / nights: so people on a different pattern can be unticked (several-day shifts too).
+  if (!s && pattern && /^\d{4}-\d{2}-\d{2}$/.test(pattern.date) && /^\d{2}:\d{2}$/.test(pattern.start)) s = { shift_date: pattern.date, start_time: pattern.start, end_time: pattern.start };
+  return { ok: true as const, count: list.length, busy, temps: await withHistory(supabase, asRecipients(list), s) };
 }
 
 export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false; error: string } | never> {
@@ -370,7 +389,7 @@ export async function previewMore(shiftId: string, radius: number) {
   if (!(radius > 0 && radius <= 100)) return { ok: false as const, error: 'Radius must be 1 to 100 miles.' };
   const { s, temps, busy, leftOut } = await newTempsFor(supabase, shiftId, radius);
   if (!s) return { ok: false as const, error: 'Shift not found.' };
-  return { ok: true as const, count: temps.length, busy, temps: await withHistory(supabase, asRecipients(temps, leftOut)) };
+  return { ok: true as const, count: temps.length, busy, temps: await withHistory(supabase, asRecipients(temps, leftOut), s) };
 }
 
 /** Sends an open shift to temps who haven't had it yet (e.g. newly added temps, or a wider radius). Nobody gets it twice. */
@@ -637,7 +656,8 @@ export async function seriesPreviewMore(seriesId: string, radius: number) {
   const matched = await matchTemps(supabase, { lat: all[0].lat, lng: all[0].lng }, all[0].job_type, radius);
   const { data: already } = await supabase.from('offers').select('temp_id').in('shift_id', all.map((d) => d.id));
   const had = new Set((already ?? []).map((o) => o.temp_id));
-  return asRecipients(matched.filter((t) => !had.has(t.id)), leftOutOf(all));
+  const first = [...all].sort((a, b) => a.shift_date.localeCompare(b.shift_date))[0];
+  return withHistory(supabase, asRecipients(matched.filter((t) => !had.has(t.id)), leftOutOf(all)), first);
 }
 
 /**

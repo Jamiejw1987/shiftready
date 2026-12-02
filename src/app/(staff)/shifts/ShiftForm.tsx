@@ -35,7 +35,7 @@ export function ShiftForm({ prefill, requestId }: { prefill?: Prefill; requestId
   useEffect(() => {
     const t = setTimeout(async () => {
       if (!f.sitePostcode.trim()) { setTemps([]); return setReach(''); }
-      const r = await previewReach(f.sitePostcode, f.jobType, parseFloat(f.radius) || 0, requestId, multi ? undefined : { date: f.date, start: f.start, end: f.end });
+      const r = await previewReach(f.sitePostcode, f.jobType, parseFloat(f.radius) || 0, requestId, multi ? undefined : { date: f.date, start: f.start, end: f.end }, { date: f.date, start: f.start });
       setTemps(r.ok ? r.temps : []);
       setReach(r.ok ? `${r.count} active temp${r.count === 1 ? '' : 's'} cleared for ${f.jobType} within ${f.radius} miles${r.busy ? ` (${r.busy} left out: already have a shift that day)` : ''}` : r.error);
     }, 500);
