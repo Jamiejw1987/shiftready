@@ -748,3 +748,21 @@ export async function seriesDelete(seriesId: string) {
   revalidatePath('/shifts');
   return { ok: true };
 }
+
+/**
+ * Ticks a booked temp off as on site (or un-ticks them if pressed by mistake). Just a marker for the office
+ * checking people in against the list: nothing is texted and the sign-in sheet's times aren't touched.
+ */
+export async function markOnSite(offerId: string, on: boolean) {
+  const { supabase, profile } = await requireStaff();
+  const db = createAdminClient();
+  const { data: o } = await db.from('offers').select('id,status,shift_id,temps(first_name,last_name),shifts(client,shift_date,start_time,end_time)').eq('id', offerId).maybeSingle();
+  if (!o || o.status !== 'accepted') return { ok: false, error: 'They’re not booked on this shift any more. Refresh the page.' };
+  const { error } = await db.from('offers').update(on ? { on_site_at: new Date().toISOString(), on_site_by: profile.id } : { on_site_at: null, on_site_by: null }).eq('id', offerId);
+  if (error) return { ok: false, error: /on_site/.test(error.message) ? 'Run supabase/2026-12-03d-on-site.sql in Supabase first.' : 'Couldn’t save. Try again.' };
+  const t = o.temps as unknown as { first_name: string; last_name: string } | null;
+  const s = o.shifts as unknown as { client: string; shift_date: string; start_time: string; end_time: string };
+  await audit(supabase, profile.id, on ? 'offer.on_site' : 'offer.on_site_undone', `${on ? 'Marked' : 'Un-marked'} ${t?.first_name} ${t?.last_name} as on site for ${s.client} (${shiftWhen(s)})`);
+  revalidatePath(`/shifts/${o.shift_id}`);
+  return { ok: true };
+}

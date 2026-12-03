@@ -1894,3 +1894,7 @@ create policy clock_pending_staff on public.clock_pending for all to authenticat
 
 -- Registration: does the worker have a smartphone (so the office knows who will text IN and OUT instead).
 alter table public.temps add column if not exists has_smartphone boolean;
+
+-- "On site" tick on the shift page (2026-12-03d-on-site.sql).
+alter table public.offers add column if not exists on_site_at timestamptz;
+alter table public.offers add column if not exists on_site_by uuid references public.profiles (id) on delete set null;
