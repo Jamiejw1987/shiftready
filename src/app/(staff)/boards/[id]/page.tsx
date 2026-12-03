@@ -6,6 +6,8 @@ import { fmtDate, hhmm, shiftWhen } from '@/lib/format';
 import { displayMobile } from '@/lib/phone';
 import { TempLink } from '@/components/TempLink';
 import { BoardEditor, type PickShift } from './BoardEditor';
+import { RemindPanel } from './RemindPanel';
+import { reminderCounts } from '../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -21,8 +23,8 @@ export default async function BoardDetail({ params }: { params: { id: string } }
     supabase.from('board_shifts').select('shift_id,position').eq('board_id', b.id).order('position'),
     supabase.from('shifts').select('id,client,site,site_postcode,shift_date,start_time,end_time,heads,status,job_type,offers(status)').gte('shift_date', today).neq('status', 'cancelled').order('shift_date').order('start_time').limit(400),
     supabase.from('offers').select('id,status,temp_id,responded_at,temps(first_name,last_name,mobile),shifts(id,client,shift_date,start_time,end_time)').eq('via_board', b.id).in('status', ['interested', 'accepted']).order('responded_at', { ascending: false }).limit(300),
-    supabase.from('board_links').select('code', { count: 'exact', head: true }).eq('board_id', b.id),
-    supabase.from('board_links').select('code', { count: 'exact', head: true }).eq('board_id', b.id).not('opened_at', 'is', null),
+    supabase.from('board_links').select('code', { count: 'exact', head: true }).eq('board_id', b.id).gt('sent_count', 0),
+    supabase.from('board_links').select('code', { count: 'exact', head: true }).eq('board_id', b.id).gt('sent_count', 0).not('opened_at', 'is', null),
   ]);
   const shifts: PickShift[] = ((upcoming ?? []) as unknown as Shift[]).filter(stillOpen).map((s) => ({
     id: s.id, client: s.client, place: `${s.site}, ${s.site_postcode}`, date: s.shift_date, dateLabel: fmtDate(s.shift_date),
@@ -31,6 +33,9 @@ export default async function BoardDetail({ params }: { params: { id: string } }
   }));
   const chosen = (on ?? []).map((r) => r.shift_id);
   const list = (picks ?? []) as unknown as Pick[];
+  const counts = sentTo ? await reminderCounts(b.id) : { unopened: 0, unpicked: 0 };
+  const m = b.title.match(/^Shifts in (.+)$/i);
+  const area = m ? ` in ${m[1]}` : '';
 
   return (
     <>
@@ -44,9 +49,15 @@ export default async function BoardDetail({ params }: { params: { id: string } }
         </div>
         <p className="note" style={{ marginTop: 10 }}>
           Plain link (asks for their mobile number first): <span className="mono">{boardUrl(b.slug).replace(/^https?:\/\//, '')}</span>
-          {sentTo ? <> · Texted to {sentTo} · {opened ?? 0} opened it</> : null}
         </p>
+        {sentTo ? <div className="btnrow" style={{ marginTop: 10, gap: 16 }}>
+          <span><b>{sentTo}</b> <span className="note">texted</span></span>
+          <span><b>{opened ?? 0}</b> <span className="note">opened it ({Math.round((100 * (opened ?? 0)) / sentTo)}%)</span></span>
+          <span><b>{list.length}</b> <span className="note">picked a shift</span></span>
+        </div> : null}
       </section>
+
+      {sentTo ? <RemindPanel boardId={b.id} area={area} unopened={counts.unopened} unpicked={counts.unpicked} sample={boardUrl('AbC123')} /> : null}
 
       <BoardEditor board={{ id: b.id, slug: b.slug, title: b.title, intro: b.intro ?? '', active: b.active }} shifts={shifts} chosen={chosen} />
 

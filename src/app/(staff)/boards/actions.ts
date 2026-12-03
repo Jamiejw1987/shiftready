@@ -2,7 +2,9 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { requireStaff, audit } from '@/lib/auth';
-import { SLUG_OK, toSlug } from '@/lib/boards';
+import { SLUG_OK, toSlug, boardUrl } from '@/lib/boards';
+import { sendSms, sendMany } from '@/lib/sms';
+import { createAdminClient } from '@/lib/supabase/admin';
 
 type Result = { ok: boolean; error?: string; message?: string };
 
@@ -71,4 +73,58 @@ export async function deleteBoard(id: string): Promise<Result> {
   await audit(supabase, profile.id, 'board.deleted', `Deleted shift board "${b?.title ?? ''}". Old links to it stop working`);
   revalidatePath('/boards');
   redirect('/boards');
+}
+
+/**
+ * Who a reminder would go to: texted this board, not reminded since the last send, no shift on it yet,
+ * and either never opened the link ('unopened') or opened it without picking ('unpicked').
+ */
+async function reminderTargets(supabase: Awaited<ReturnType<typeof requireStaff>>['supabase'], boardId: string, who: 'unopened' | 'unpicked') {
+  const links: { temp_id: string; code: string; opened_at: string | null; reminded_at: string | null }[] = [];
+  for (let from = 0; from < 20000; from += 1000) {
+    const { data, error } = await supabase.from('board_links').select('temp_id,code,opened_at,reminded_at').eq('board_id', boardId).gt('sent_count', 0).order('code').range(from, from + 999);
+    if (error || !data) break;
+    links.push(...data);
+    if (data.length < 1000) break;
+  }
+  const { data: on } = await supabase.from('board_shifts').select('shift_id').eq('board_id', boardId);
+  const picked = new Set<string>();
+  const shiftIds = (on ?? []).map((r) => r.shift_id);
+  if (shiftIds.length) {
+    const { data: held } = await supabase.from('offers').select('temp_id').in('shift_id', shiftIds).in('status', ['interested', 'accepted']);
+    (held ?? []).forEach((h) => picked.add(h.temp_id));
+  }
+  return links.filter((l) => !l.reminded_at && !picked.has(l.temp_id) && (who === 'unopened' ? !l.opened_at : !!l.opened_at));
+}
+
+export async function reminderCounts(boardId: string) {
+  const { supabase } = await requireStaff();
+  const [a, b] = await Promise.all([reminderTargets(supabase, boardId, 'unopened'), reminderTargets(supabase, boardId, 'unpicked')]);
+  return { unopened: a.length, unpicked: b.length };
+}
+
+export async function sendReminder(boardId: string, who: 'unopened' | 'unpicked', body: string): Promise<Result> {
+  const { supabase, profile } = await requireStaff();
+  const text = body.trim();
+  if (!/\{board\}/.test(text)) return { ok: false, error: 'Keep {board} in the message: it becomes each person’s link.' };
+  if (text.length > 600) return { ok: false, error: 'Keep the message under 600 characters.' };
+  const { data: b } = await supabase.from('boards').select('id,title,active').eq('id', boardId).maybeSingle();
+  if (!b) return { ok: false, error: 'Board not found.' };
+  if (!b.active) return { ok: false, error: 'This board is closed. Open it again first.' };
+  const targets = await reminderTargets(supabase, boardId, who);
+  if (!targets.length) return { ok: false, error: 'Nobody to remind.' };
+  const ids = targets.map((t) => t.temp_id);
+  const temps: { id: string; first_name: string; mobile: string; status: string }[] = [];
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data } = await supabase.from('temps').select('id,first_name,mobile,status').in('id', ids.slice(i, i + 300));
+    temps.push(...(data ?? []));
+  }
+  const code = new Map(targets.map((t) => [t.temp_id, t.code]));
+  const active = temps.filter((t) => t.status === 'active');
+  const res = await sendMany(active, (t) => sendSms({ db: supabase, to: t.mobile, kind: 'bulk', tempId: t.id, sentBy: profile.id,
+    body: text.replace(/\{first\}/g, t.first_name).replace(/\{board\}/g, boardUrl(code.get(t.id)!)) }));
+  await createAdminClient().rpc('board_links_sent', { p_board: boardId, p_temps: active.map((t) => t.id), p_reminder: true });
+  await audit(supabase, profile.id, 'board.reminder', `Sent a reminder for the "${b.title}" board to ${res.sent} temps who ${who === 'unopened' ? 'hadn’t opened it' : 'opened it but didn’t pick a shift'}`);
+  revalidatePath(`/boards/${boardId}`);
+  return { ok: true, message: `Reminder sent to ${res.sent}${res.failed ? `. ${res.failed} failed` : ''}${res.off ? `. ${res.off} not sent: messages switched off` : ''}.` };
 }

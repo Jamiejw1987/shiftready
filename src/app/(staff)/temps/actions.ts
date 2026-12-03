@@ -191,6 +191,8 @@ export async function sendBulkText(ids: string[], body: string, boardId?: string
   const res = await sendMany(active.filter((t) => !usesBoard || codes.get(t.id)), (t) =>
     sendSms({ db: supabase, to: t.mobile, body: text.replace(/\{first\}/g, t.first_name).replace(/\{link\}/g, `${appUrl()}/me/${t.reg_token}`).replace(/\{board\}/g, usesBoard ? boardUrl(codes.get(t.id)!) : ''), kind: 'bulk', tempId: t.id, sentBy: profile.id }),
   );
+  // Count the send on each link, so the board page can remind people who haven't opened it.
+  if (usesBoard && boardId) await createAdminClient().rpc('board_links_sent', { p_board: boardId, p_temps: active.filter((t) => codes.get(t.id)).map((t) => t.id), p_reminder: false });
   await audit(supabase, profile.id, 'sms.bulk', `Sent bulk text to ${res.sent} temps${boardTitle ? ` with the "${boardTitle}" shift board` : ''}: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`);
   revalidatePath('/temps');
   return { ok: true, message: `Sent to ${res.sent} temp${res.sent === 1 ? '' : 's'}${res.failed ? `. ${res.failed} failed` : ''}${res.off ? `. ${res.off} not sent: messages switched off` : ''}.` };
@@ -251,6 +253,19 @@ export async function exportTemps(ids: string[]): Promise<{ ok: boolean; error?:
 }
 
 /** Each temp's shifts worked, shift texts sent and whether they've ever replied, loaded after the Temps page shows. */
+/** Shift board texts per temp: [texted, opened], so the office can spot people who never open them. Empty before the boards SQL is run. */
+export async function loadBoardHistory(): Promise<Record<string, [number, number]>> {
+  const { supabase } = await requireStaff();
+  const out: Record<string, [number, number]> = {};
+  for (let from = 0; from < 200000; from += 1000) {
+    const { data, error } = await supabase.from('board_links').select('temp_id,opened_at').gt('sent_count', 0).order('code').range(from, from + 999);
+    if (error || !data) break;
+    for (const r of data) { const c = out[r.temp_id] ?? [0, 0]; c[0]++; if (r.opened_at) c[1]++; out[r.temp_id] = c; }
+    if (data.length < 1000) break;
+  }
+  return out;
+}
+
 export async function loadTempHistory(): Promise<Record<string, [number, number, boolean]>> {
   const { supabase } = await requireStaff();
   const h = await workHistory(supabase).catch(() => new Map());

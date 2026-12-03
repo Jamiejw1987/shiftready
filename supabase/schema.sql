@@ -1822,3 +1822,20 @@ drop policy if exists board_shifts_staff on public.board_shifts;
 create policy board_shifts_staff on public.board_shifts for all to authenticated using (public.is_staff()) with check (public.is_staff());
 drop policy if exists board_links_staff on public.board_links;
 create policy board_links_staff on public.board_links for all to authenticated using (public.is_staff()) with check (public.is_staff());
+
+-- Reminders: how many times each temp has been texted this board's link, and whether they've had a reminder since.
+alter table public.board_links add column if not exists sent_count   integer not null default 0;
+alter table public.board_links add column if not exists last_sent_at timestamptz;
+alter table public.board_links add column if not exists reminded_at  timestamptz;
+
+-- Stamps a send (or a reminder) on everyone's link in one go.
+create or replace function public.board_links_sent(p_board uuid, p_temps uuid[], p_reminder boolean default false)
+returns void language sql security definer set search_path = public as $$
+  update public.board_links
+     set sent_count = sent_count + 1,
+         last_sent_at = case when p_reminder then last_sent_at else now() end,
+         reminded_at = case when p_reminder then now() else null end
+   where board_id = p_board and temp_id = any (p_temps);
+$$;
+revoke execute on function public.board_links_sent(uuid, uuid[], boolean) from public, anon, authenticated;
+grant execute on function public.board_links_sent(uuid, uuid[], boolean) to service_role;

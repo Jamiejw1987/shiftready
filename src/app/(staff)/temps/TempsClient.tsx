@@ -8,11 +8,11 @@ import { DEFAULT_WELCOME_MESSAGE, welcomeMessageProblems, isDefaultWelcome, rend
 import { JOB_TYPES } from '@/lib/format';
 import { parseCSV, mapRows, type MappedRow } from './csv';
 import { HoldButton } from './HoldButton';
-import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPostcode, exportTemps, loadTempHistory } from './actions';
+import { addTemp, importTemps, resendWelcome, deleteTemp, sendBulkText, lookupPostcode, exportTemps, loadTempHistory, loadBoardHistory } from './actions';
 
 export type TempRow = {
   id: string; first_name: string; last_name: string; mobile: string; postcode: string | null;
-  lat: number | null; lng: number | null; job_types: string[]; status: 'pending' | 'active' | 'hold' | 'out'; wa_status?: 'unknown' | 'yes' | 'no'; hours_cap?: number | null; no_comms?: boolean; worked?: number; offers?: number; replied?: boolean;
+  lat: number | null; lng: number | null; job_types: string[]; status: 'pending' | 'active' | 'hold' | 'out'; wa_status?: 'unknown' | 'yes' | 'no'; hours_cap?: number | null; no_comms?: boolean; worked?: number; offers?: number; replied?: boolean; boardsSent?: number; boardsOpened?: number;
   added_by: string | null; created_at: string; registered_at?: string | null;
 };
 type User = { id: string; full_name: string };
@@ -41,7 +41,10 @@ export function TempsClient({ temps: rawTemps, users, me, boards = [], startBoar
   // Shift history (worked / texts / replied) arrives after the list, so a slow lookup never holds the page up.
   const [hist, setHist] = useState<Record<string, [number, number, boolean]> | null>(null);
   useEffect(() => { let live = true; loadTempHistory().then((h) => live && setHist(h)).catch(() => live && setHist({})); return () => { live = false; }; }, [rawTemps]);
-  const temps = useMemo(() => rawTemps.map((t) => { const h = hist?.[t.id]; return { ...t, worked: h?.[0] ?? 0, offers: h?.[1] ?? 0, replied: h?.[2] ?? false }; }), [rawTemps, hist]);
+  // Shift board texts: [texted, opened] per temp.
+  const [bHist, setBHist] = useState<Record<string, [number, number]>>({});
+  useEffect(() => { let live = true; loadBoardHistory().then((h) => live && setBHist(h)).catch(() => {}); return () => { live = false; }; }, [rawTemps]);
+  const temps = useMemo(() => rawTemps.map((t) => { const h = hist?.[t.id]; const b = bHist[t.id]; return { ...t, worked: h?.[0] ?? 0, offers: h?.[1] ?? 0, replied: h?.[2] ?? false, boardsSent: b?.[0] ?? 0, boardsOpened: b?.[1] ?? 0 }; }), [rawTemps, hist, bHist]);
   const userName = (id: string | null) => users.find((u) => u.id === id)?.full_name ?? 'Former consultant';
 
   // ---------- quick add ----------
@@ -155,6 +158,8 @@ export function TempsClient({ temps: rawTemps, users, me, boards = [], startBoar
       if (history === 'never' && (t.worked ?? 0) > 0) return false;
       if (history === 'silent' && (t.replied || !(t.offers ?? 0))) return false;
       if (history === 'replied' && !t.replied) return false;
+      if (history === 'boardnever' && !((t.boardsSent ?? 0) > 0 && !(t.boardsOpened ?? 0))) return false;
+      if (history === 'boardopens' && !(t.boardsOpened ?? 0)) return false;
       if (history === 'regnever' && (!t.registered_at || (t.worked ?? 0) > 0)) return false;
       if (reg === 'yes' && !t.registered_at) return false;
       if (reg === 'no' && t.registered_at) return false;
@@ -328,6 +333,8 @@ export function TempsClient({ temps: rawTemps, users, me, boards = [], startBoar
               <option value="regnever">Registered, never worked for us</option>
               <option value="replied">Has replied to a shift text</option>
               <option value="silent">Never replied to a shift text</option>
+              <option value="boardopens">Has opened a shift board link</option>
+              <option value="boardnever">Texted shift boards, never opened one</option>
             </select></div>
           <div className="f"><label className="l" htmlFor="fReg">Registered</label>
             <select id="fReg" value={reg} onChange={(e) => setReg(e.target.value)}><option value="">Anyone</option>
@@ -388,6 +395,7 @@ export function TempsClient({ temps: rawTemps, users, me, boards = [], startBoar
                   <td className="full">{(t.job_types ?? []).map((x) => <span key={x} className="pill blue" style={{ marginRight: 4 }}>{x}</span>)}</td>
                   <td><span className={`pill ${k}`}>{l}</span>{t.wa_status === 'yes' && <span className="pill wa" title="Gets messages on WhatsApp" style={{ marginLeft: 4 }}>WhatsApp</span>}{t.hours_cap != null && <span className="pill warn" title="Can't be booked over this many hours a week" style={{ marginLeft: 4 }}>Max {t.hours_cap}h/wk</span>}{t.no_comms && <span className="pill bad" title="Gets no texts, offers or emails from ShiftReady" style={{ marginLeft: 4 }}>Messages off</span>}
                     <br />{!hist ? null : (t.worked ?? 0) > 0 ? <span className="pill ok" title="Shifts worked for us" style={{ marginTop: 4 }}>Worked {t.worked}</span> : <span className="pill mute" style={{ marginTop: 4 }}>Never worked</span>}
+                    {(t.boardsSent ?? 0) > 0 && !(t.boardsOpened ?? 0) && <span className="pill warn" title={`Texted ${t.boardsSent} shift board${t.boardsSent === 1 ? '' : 's'}, never opened one`} style={{ marginLeft: 4, marginTop: 4 }}>Never opens boards ({t.boardsSent})</span>}
                     {!t.replied && (t.offers ?? 0) > 0 && <span className="pill warn" title={`Sent ${t.offers} shift text${t.offers === 1 ? '' : 's'}, never replied`} style={{ marginLeft: 4, marginTop: 4 }}>No replies ({t.offers})</span>}</td>
                   <td className="by" data-l="Added by">{userName(t.added_by)}<small>{new Date(t.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}</small></td>
                   <td>
