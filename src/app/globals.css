@@ -29,10 +29,9 @@ a { color: var(--blue-deep); }
 .logo .wm { font: 800 20px/0.95 var(--f-display); text-transform: uppercase; letter-spacing: .4px; white-space: nowrap; }
 .logo .wm span { color: var(--blue); display: block; font-size: 12px; letter-spacing: 3px; font-weight: 700; margin-top: 3px; }
 .logo.sm img { width: 32px; height: 32px; } .logo.sm .wm { font-size: 15px; } .logo.sm .wm span { font-size: 10px; letter-spacing: 2px; }
-/* One row of tabs that never wraps: centred when it fits, swipeable when it doesn't. */
-.nav { display: flex; gap: 4px; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; scroll-padding-inline: 24px; }
+.nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+/* Every tab shows: the menu wraps onto a second line instead of scrolling sideways. */
 .nav::-webkit-scrollbar { display: none; }
-.nav a:first-child { margin-left: auto; } .nav a:last-child { margin-right: auto; }
 .band-nav::before, .band-nav::after { content: ""; position: absolute; top: 0; bottom: 0; width: 28px; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 1; }
 .band-nav::before { left: 0; border-radius: 999px 0 0 999px; background: linear-gradient(90deg, var(--black), transparent); }
 .band-nav::after { right: 0; border-radius: 0 999px 999px 0; background: linear-gradient(270deg, var(--black), transparent); }
@@ -51,7 +50,7 @@ a { color: var(--blue-deep); }
   .band-in { gap: 8px; }
   .who { display: none; }
   .logo img { width: 36px; height: 36px; } .logo .wm { font-size: 17px; } .logo .wm span { font-size: 10px; letter-spacing: 2.5px; }
-  .nav { background: var(--black-2); border-radius: 999px; padding: 4px; }
+  .nav { background: var(--black-2); border-radius: 18px; padding: 4px; }
   .band-nav::before { background: linear-gradient(90deg, var(--black-2) 30%, transparent); }
   .band-nav::after { background: linear-gradient(270deg, var(--black-2) 30%, transparent); }
   .nav a { padding: 8px 12px; font-size: 14px; letter-spacing: .3px; }
