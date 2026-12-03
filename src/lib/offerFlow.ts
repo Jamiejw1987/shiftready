@@ -34,7 +34,7 @@ export async function respondToOffer(db: SupabaseClient, token: string, action: 
 }
 
 /** Texts the consultant who sent the shift, if they've added a mobile on the Team page. */
-async function notifyConsultant(db: SupabaseClient, token: string, interested = false) {
+export async function notifyConsultant(db: SupabaseClient, token: string, interested = false) {
   const { data: o } = await db
     .from('offers')
     .select('shift_id,temps(first_name,last_name),shifts(client,shift_date,start_time,end_time,heads,sent_by)')

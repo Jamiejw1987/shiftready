@@ -14,6 +14,7 @@ export function Nav({ admin, payroll = false, waiting = 0, toCheck = 0, clientNe
     { href: '/signin', label: 'Sign-in sheets' },
     { href: '/jobs', label: 'Jobs' },
     { href: '/pools', label: 'Pools' },
+    { href: '/boards', label: 'Boards' },
     { href: '/client-requests', label: 'Client requests' },
     { href: '/clients', label: 'Clients' },
     { href: '/requests', label: 'Requests' },

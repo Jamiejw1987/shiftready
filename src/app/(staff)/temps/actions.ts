@@ -9,6 +9,7 @@ import { JOB_TYPES } from '@/lib/format';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { removeTempFiles } from '@/lib/storage';
 import { workHistory } from '@/lib/workHistory';
+import { linksFor, boardUrl } from '@/lib/boards';
 import { welcomeMessageProblems, isDefaultWelcome, renderWelcomeMessage } from '@/lib/welcomeMessage';
 
 export type NewTemp = { first: string; last: string; mobile: string; postcode: string; types: string[] };
@@ -165,19 +166,32 @@ export async function deleteTemp(id: string): Promise<Result> {
   return { ok: true };
 }
 
-export async function sendBulkText(ids: string[], body: string): Promise<Result> {
+export async function sendBulkText(ids: string[], body: string, boardId?: string | null): Promise<Result> {
   const { supabase, profile } = await requireStaff();
   const text = body.trim();
   if (!text) return { ok: false, error: 'Write a message first.' };
   if (text.length > 600) return { ok: false, error: 'Keep the message under 600 characters.' };
+  const usesBoard = /\{board\}/.test(text);
+  if (usesBoard && !boardId) return { ok: false, error: 'Choose which shift board {board} should link to.' };
   const { data: temps } = await supabase.from('temps').select('id,first_name,mobile,status,reg_token').in('id', ids.slice(0, 5000));
   const active = (temps ?? []).filter((t) => t.status === 'active');
   if (!active.length) return { ok: false, error: 'None of the selected temps have opted in, so no texts were sent.' };
+  // {board}: each temp's own short link to the board, so it knows who they are when they pick a shift.
+  let codes = new Map<string, string>();
+  let boardTitle = '';
+  if (usesBoard && boardId) {
+    const db = createAdminClient();
+    const { data: b } = await db.from('boards').select('id,title,active').eq('id', boardId).maybeSingle();
+    if (!b) return { ok: false, error: 'That shift board couldn’t be found.' };
+    if (!b.active) return { ok: false, error: 'That shift board is closed. Open it again on the Boards page first.' };
+    boardTitle = b.title;
+    codes = await linksFor(db, b.id, active.map((t) => t.id));
+  }
   // Bulk messages are free-form, which WhatsApp only allows as replies, so they always go as texts.
-  const res = await sendMany(active, (t) =>
-    sendSms({ db: supabase, to: t.mobile, body: text.replace(/\{first\}/g, t.first_name).replace(/\{link\}/g, `${appUrl()}/me/${t.reg_token}`), kind: 'bulk', tempId: t.id, sentBy: profile.id }),
+  const res = await sendMany(active.filter((t) => !usesBoard || codes.get(t.id)), (t) =>
+    sendSms({ db: supabase, to: t.mobile, body: text.replace(/\{first\}/g, t.first_name).replace(/\{link\}/g, `${appUrl()}/me/${t.reg_token}`).replace(/\{board\}/g, usesBoard ? boardUrl(codes.get(t.id)!) : ''), kind: 'bulk', tempId: t.id, sentBy: profile.id }),
   );
-  await audit(supabase, profile.id, 'sms.bulk', `Sent bulk text to ${res.sent} temps: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`);
+  await audit(supabase, profile.id, 'sms.bulk', `Sent bulk text to ${res.sent} temps${boardTitle ? ` with the "${boardTitle}" shift board` : ''}: "${text.slice(0, 60)}${text.length > 60 ? '...' : ''}"`);
   revalidatePath('/temps');
   return { ok: true, message: `Sent to ${res.sent} temp${res.sent === 1 ? '' : 's'}${res.failed ? `. ${res.failed} failed` : ''}${res.off ? `. ${res.off} not sent: messages switched off` : ''}.` };
 }

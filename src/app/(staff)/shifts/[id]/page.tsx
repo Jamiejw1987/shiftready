@@ -41,6 +41,9 @@ export default async function ShiftBoard({ params, searchParams }: { params: { i
   // Day-before "still coming?" text sent and not answered. (Messages-off workers are never sent one: sent and chased are stamped together.)
   const { data: phoneRows } = await supabase.from('offers').select('id,phone_confirmed_at').eq('shift_id', s.id).not('phone_confirmed_at', 'is', null);
   const phoned = new Set(((phoneRows ?? []) as { id: string }[]).map((r) => r.id));
+  // Picked on a shift board (separate so the page still loads before supabase/2026-12-03-shift-boards.sql is run).
+  const { data: boardRows } = await supabase.from('offers').select('id').eq('shift_id', s.id).not('via_board', 'is', null);
+  const fromBoard = new Set(((boardRows ?? []) as { id: string }[]).map((r) => r.id));
   const checkinOpen = (o: OfferRow) => !!o.checkin_sent_at && !o.checkin_reply && o.checkin_alerted_at !== o.checkin_sent_at;
   const name = (o: OfferRow) => (o.temps ? <TempLink id={o.temp_id}>{o.temps.first_name} {o.temps.last_name}</TempLink> : 'Deleted temp');
   const cancelled = s.status === 'cancelled';
@@ -89,14 +92,17 @@ export default async function ShiftBoard({ params, searchParams }: { params: { i
                 {Array.from({ length: s.heads }, (_, i) => confirmed[i]
                   ? <div key={i} className="slot filled"><span>{name(confirmed[i])}<br /><span className="note">{confirmed[i].temps && displayMobile(confirmed[i].temps!.mobile)}</span>{confirmed[i].temps?.registered_at && !confirmed[i].temps?.bank_on_file && <><br /><span className="pill warn">No bank details</span></>}{confirmed[i].awaiting_confirm && <><br /><span className="pill warn">Waiting for them to confirm</span></>}{!confirmed[i].awaiting_confirm && checkinOpen(confirmed[i]) && <><br /><span className="pill warn">Hasn’t replied to “still coming?”</span></>}{confirmed[i].checkin_reply === 'yes' && <><br /><span className="pill ok">Said they’re coming</span></>}{confirmed[i].checkin_reply === 'no' && <><br /><span className="pill bad">Said they can’t make it</span></>}{(confirmed[i].awaiting_confirm || checkinOpen(confirmed[i]) || confirmed[i].checkin_reply === 'phone' || phoned.has(confirmed[i].id)) && <ConfirmByPhone offerId={confirmed[i].id} first={confirmed[i].temps?.first_name ?? ''} done={!confirmed[i].awaiting_confirm && !checkinOpen(confirmed[i])} />}{fromClient && <><br />{starLine(confirmed[i].temp_id)}</>}{feedback(confirmed[i].id)?.attended === false && <><br /><span className="pill bad">Client: no-show</span></>}{feedback(confirmed[i].id)?.attended === true && <><br /><span className="pill ok">Client: attended{feedback(confirmed[i].id)?.stars ? ` · ★ ${feedback(confirmed[i].id)!.stars}` : ''}</span></>}{feedback(confirmed[i].id)?.return_to_site === false && <><br /><span className="pill bad">Client doesn’t want them back</span></>}{confirmed[i].checkin_reply === 'yes' ? <><br /><span className="pill ok">Confirmed coming</span></> : confirmed[i].checkin_reply === 'no' ? <><br /><span className="pill bad">Can’t make it</span></> : confirmed[i].checkin_sent_at ? <><br /><span className="pill warn">Check-in: no reply yet</span></> : null}</span><span className="btnrow"><BoardActions kind="remove" id={confirmed[i].id} /><BoardActions kind="noshow" id={confirmed[i].id} /></span></div>
                   : <div key={i} className="slot empty">Open slot</div>)}</div>
-              {interestFlow
+              {(interestFlow || interested.length > 0)
                 ? <div className="col"><h3>Interested <span className="count">{interested.length}</span></h3>
                     {interested.length ? interested.map((o) => (
-                      <div key={o.id} className="slot"><span>{name(o)}<br /><span className="note">{o.temps && displayMobile(o.temps.mobile)}{o.distance_miles != null ? ` · ${o.distance_miles} mi` : ''}</span><br />{starLine(o.temp_id) ?? <span className="note">No ratings yet</span>}</span>
+                      <div key={o.id} className="slot"><span>{name(o)}<br /><span className="note">{o.temps && displayMobile(o.temps.mobile)}{o.distance_miles != null ? ` · ${o.distance_miles} mi` : ''}{fromBoard.has(o.id) ? ' · picked on a shift board' : ''}</span><br />{starLine(o.temp_id) ?? <span className="note">No ratings yet</span>}</span>
                         <ConfirmInterested shiftId={s.id} tempId={o.temp_id} offerId={o.id} first={o.temps?.first_name ?? ''} full={confirmed.length >= s.heads} /></div>
                     )) : <div className="slot empty">Nobody yet. Temps who reply YES appear here.</div>}</div>
-                : <div className="col"><h3>Standby <span className="count">{standby.length}</span></h3>
-                    {standby.length ? standby.map((o, i) => <div key={o.id} className="slot"><span>{i + 1}. {name(o)}</span></div>) : <div className="slot empty">Nobody yet</div>}</div>}
+                : null}
+              {!interestFlow
+                ? <div className="col"><h3>Standby <span className="count">{standby.length}</span></h3>
+                    {standby.length ? standby.map((o, i) => <div key={o.id} className="slot"><span>{i + 1}. {name(o)}</span></div>) : <div className="slot empty">Nobody yet</div>}</div>
+                : null}
               <div className="col"><h3>Declined <span className="count">{declined.length}</span></h3>
                 {declined.length ? declined.map((o) => <div key={o.id} className="slot"><span>{name(o)}</span>{o.decline_reason && <span className="pill mute" title={o.decline_reason === PASSED_OVER ? 'Passed over by the office. They weren’t told and still get other shifts.' : undefined}>{o.decline_reason === PASSED_OVER ? 'Passed over · not told' : o.decline_reason}</span>}</div>) : <div className="slot empty">None</div>}</div>
             </div>}

@@ -35,7 +35,7 @@ function areaMatch(pc: string | null, a: string) {
   return out === a || (a.length > out.length && full.startsWith(a));
 }
 
-export function TempsClient({ temps: rawTemps, users, me }: { temps: TempRow[]; users: User[]; me: { id: string; name: string; admin: boolean } }) {
+export function TempsClient({ temps: rawTemps, users, me, boards = [], startBoard = null, boardSample = '' }: { temps: TempRow[]; users: User[]; me: { id: string; name: string; admin: boolean }; boards?: { id: string; title: string }[]; startBoard?: string | null; boardSample?: string }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   // Shift history (worked / texts / replied) arrives after the list, so a slow lookup never holds the page up.
@@ -177,10 +177,13 @@ export function TempsClient({ temps: rawTemps, users, me }: { temps: TempRow[]; 
   const toggleAll = () => setSel((s) => { const n = new Set(s); shown.forEach((t) => (allShown ? n.delete(t.id) : n.add(t.id))); return n; });
   const [compose, setCompose] = useState(false);
   const [body, setBody] = useState('');
+  // Shift board for {board}: opened from a board's "Text this board" button, or picked in the composer.
+  const [board, setBoard] = useState<string>(startBoard ?? '');
+  const boardText = (id: string) => `Hi {first}, here's a link to our shifts${(() => { const t = boards.find((b) => b.id === id)?.title ?? ''; const m = t.match(/^Shifts in (.+)$/i); return m ? ` in ${m[1]}` : t ? `: ${t}` : ''; })()}. Pick the one you want: {board} - Staff Selection`;
   const [bulkMsg, setBulkMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const recipients = temps.filter((t) => sel.has(t.id) && t.status === 'active' && !t.no_comms);
   const skipped = sel.size - recipients.length;
-  const seg = segmentInfo(plainText(body.replace(/\{first\}/g, 'Christopher').replace(/\{link\}/g, 'https://shiftready-tan.vercel.app/me/00000000-0000-0000-0000-000000000000')));
+  const seg = segmentInfo(plainText(body.replace(/\{first\}/g, 'Christopher').replace(/\{link\}/g, 'https://shiftready-tan.vercel.app/me/00000000-0000-0000-0000-000000000000').replace(/\{board\}/g, boardSample)));
   function exportSelected() {
     setBulkMsg(null);
     start(async () => {
@@ -197,7 +200,7 @@ export function TempsClient({ temps: rawTemps, users, me }: { temps: TempRow[]; 
   }
   function sendBulk() {
     start(async () => {
-      const r = await sendBulkText(recipients.map((t) => t.id), body);
+      const r = await sendBulkText(recipients.map((t) => t.id), body, /\{board\}/.test(body) ? board : null);
       setBulkMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! });
       if (r.ok) { setCompose(false); setBody(''); setSel(new Set()); router.refresh(); }
     });
@@ -338,25 +341,30 @@ export function TempsClient({ temps: rawTemps, users, me }: { temps: TempRow[]; 
           <span><b>{nearPoint && miles ? `${shown.length} temp${shown.length === 1 ? '' : 's'} within ${miles} miles of ${near.trim().toUpperCase()}` : filtering ? `${shown.length} match${shown.length === 1 ? '' : 'es'}` : `Latest ${visible.length} of ${temps.length}`}</b> {nearPoint && miles && noLocation > 0 && <span className="note"> · {noLocation} temp{noLocation === 1 ? ' has' : 's have'} no postcode on file, so can’t be included</span>} <span className="note">{sel.size ? `· ${sel.size} selected` : filtering ? '· tick temps, or the top box to select every match' : '· search or filter to find anyone else'}</span></span>
           <div className="btnrow">
             <button className="btn small" style={{ background: 'transparent', border: '1px solid #3a414c' }} onClick={clearFilters}>Clear filters</button>
-            <button className="btn blue small" disabled={!sel.size} onClick={() => { setCompose(true); setBulkMsg(null); if (!body) setBody(TEMPLATES[0][1]); }}>Text selected{sel.size ? ` (${sel.size})` : ''}</button>
+            <button className="btn blue small" disabled={!sel.size} onClick={() => { setCompose(true); setBulkMsg(null); if (!body) setBody(board ? boardText(board) : TEMPLATES[0][1]); }}>Text selected{sel.size ? ` (${sel.size})` : ''}</button>
             <button className="btn small" style={{ background: 'transparent', border: '1px solid #3a414c' }} disabled={!sel.size || pending} onClick={exportSelected}>{pending ? 'Working…' : `Export selected to Excel${sel.size ? ` (${sel.size})` : ''}`}</button>
           </div>
         </div>
+        {startBoard && !compose && !bulkMsg && <p className="alert" style={{ marginBottom: 10, background: 'var(--blue-soft)', color: 'var(--blue-deep)' }}>Texting the <b>{boards.find((b) => b.id === startBoard)?.title}</b> board: tick who to send it to (search or filter first), then press <b>Text selected</b>.</p>}
         {bulkMsg && <p className={bulkMsg.ok ? 'okmsg' : 'err'} style={{ marginBottom: 10 }}>{bulkMsg.text}</p>}
 
         {compose && (
           <div className="compose">
             <h3 style={{ margin: 0 }}>Bulk text</h3>
+            {boards.length > 0 && <div className="f"><label className="l" htmlFor="brd">Shift board <span className="note">{'{board}'} becomes each temp’s own short link to it</span></label>
+              <select id="brd" value={board} onChange={(e) => { setBoard(e.target.value); if (e.target.value && (!body.trim() || !/\{board\}/.test(body) || TEMPLATES.some(([, t]) => t === body) || boards.some((b) => boardText(b.id) === body))) setBody(boardText(e.target.value)); }}>
+                <option value="">No board</option>{boards.map((b) => <option key={b.id} value={b.id}>{b.title}</option>)}</select></div>}
             <div className="f"><label className="l" htmlFor="tpl">Template</label>
               <select id="tpl" onChange={(e) => setBody(TEMPLATES[+e.target.value][1])}>{TEMPLATES.map(([l], i) => <option key={l} value={i}>{l}</option>)}</select></div>
-            <div className="f"><label className="l" htmlFor="msgBody">Message <span className="note">{'{first}'} becomes each temp’s first name, {'{link}'} their own holiday/P45 link</span></label>
+            <div className="f"><label className="l" htmlFor="msgBody">Message <span className="note">{'{first}'} becomes each temp’s first name, {'{link}'} their own holiday/P45 link{boards.length ? <>, {'{board}'} their link to the shift board</> : null}</span></label>
               <textarea id="msgBody" value={body} onChange={(e) => setBody(e.target.value)} style={{ minHeight: 110 }} />
               <span className="counter">{seg.chars} characters · {seg.segments} text{seg.segments > 1 ? 's' : ''} per person{seg.unicode ? ' · contains special characters or emoji, which make texts shorter and cost more' : ''}</span></div>
             <p className="note" style={{ margin: 0 }}>Goes to <b>{recipients.length}</b> active temp{recipients.length === 1 ? '' : 's'} (about {recipients.length * seg.segments} texts).
               {skipped > 0 && ` ${skipped} not sent: awaiting opt-in, on hold, opted out or messages off. We can only text people who’ve opted in.`}</p>
             <div className="btnrow" style={{ justifyContent: 'flex-end' }}>
               <button className="btn ghost" onClick={() => setCompose(false)}>Cancel</button>
-              <button className="btn blue" disabled={!recipients.length || !body.trim() || pending} onClick={sendBulk}>{pending ? 'Sending…' : `Send to ${recipients.length}`}</button>
+              {/\{board\}/.test(body) && !board && <span className="err">Choose a shift board for {'{board}'}.</span>}
+              <button className="btn blue" disabled={!recipients.length || !body.trim() || pending || (/\{board\}/.test(body) && !board)} onClick={sendBulk}>{pending ? 'Sending…' : `Send to ${recipients.length}`}</button>
             </div>
           </div>
         )}
