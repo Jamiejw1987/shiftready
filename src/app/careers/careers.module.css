@@ -1,8 +1,9 @@
 /* Public jobs page: Staff Selection UK black + blue, phone first. */
 .page { min-height: 100vh; min-height: 100dvh; background: var(--bg); }
 .head { background: var(--black); color: #fff; box-shadow: 0 2px 0 var(--blue); padding: calc(18px + env(safe-area-inset-top, 0px)) 0 22px; }
-.wrap { max-width: 720px; margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); }
-.title { margin: 14px 0 6px; font: 800 34px/1.05 var(--f-display); text-transform: uppercase; letter-spacing: .3px; }
+.wrap { max-width: 980px; margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); }
+.title { margin: 22px 0 8px; font: 800 40px/1.02 var(--f-display); text-transform: uppercase; letter-spacing: .3px; }
+@media (max-width: 600px) { .title { font-size: 32px; } }
 .sub { margin: 0; color: #c9d0dc; font-size: 16px; }
 .list { display: grid; gap: 14px; }
 .card { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); color: inherit; margin: 0; }
@@ -30,3 +31,33 @@
 .err { margin: 0; color: var(--bad); font-weight: 600; }
 .hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
 .small { font-size: 13px; color: var(--muted); margin: 0; }
+
+.topbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.home { color: inherit; text-decoration: none; }
+.topBtn { color: #fff; text-decoration: none; font-weight: 700; border: 1px solid #3a414c; border-radius: 999px; padding: 8px 16px; min-height: 40px; display: inline-flex; align-items: center; }
+.topBtn:hover { background: rgba(255,255,255,.08); }
+.search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) auto; gap: 10px; margin-top: 18px; background: #fff; border-radius: 16px; padding: 10px; }
+@media (max-width: 700px) { .search { grid-template-columns: minmax(0, 1fr); } }
+.searchIn { min-height: 50px; border: 1px solid var(--line-strong); border-radius: 12px; padding: 10px 14px; font: 16px var(--f-body); background: var(--field); color: var(--ink); width: 100%; }
+.searchBtn { min-height: 50px; border: 0; border-radius: 12px; background: var(--blue); color: #fff; font: 700 16px var(--f-body); padding: 0 22px; cursor: pointer; }
+.searchBtn:hover { background: var(--blue-deep); }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.count { margin: 0 0 12px; font-weight: 700; color: var(--muted); }
+.jobRow { flex-direction: row; justify-content: space-between; gap: 18px; }
+@media (max-width: 640px) { .jobRow { flex-direction: column; } }
+.jobMain { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.jobSide { display: flex; flex-direction: column; align-items: flex-end; justify-content: space-between; gap: 10px; flex: none; }
+@media (max-width: 640px) { .jobSide { flex-direction: row; align-items: center; } }
+.loc { display: inline-flex; align-items: center; gap: 4px; }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.tag { font-size: 13px; font-weight: 700; padding: 5px 10px; border-radius: 999px; background: var(--bg); color: #2b3240; border: 1px solid var(--line); }
+.tagPay { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.snippet { color: var(--muted); font-size: 15px; }
+.applyBtn { background: var(--blue); color: #fff; font-weight: 700; border-radius: 12px; padding: 12px 18px; white-space: nowrap; }
+.posted { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.foot { border-top: 1px solid var(--line); padding: 18px 0 calc(24px + env(safe-area-inset-bottom, 0px)); color: var(--muted); font-size: 14px; background: #fff; }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (min-width: 900px) { .cols { grid-template-columns: minmax(0, 1fr) 380px; } .side { position: sticky; top: 16px; display: grid; gap: 14px; } }
+.side { display: grid; gap: 14px; }
+.back { color: #c9d0dc; font-weight: 600; text-decoration: none; font-size: 15px; display: inline-block; margin-top: 16px; }
