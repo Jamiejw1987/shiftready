@@ -1839,3 +1839,13 @@ returns void language sql security definer set search_path = public as $$
 $$;
 revoke execute on function public.board_links_sent(uuid, uuid[], boolean) from public, anon, authenticated;
 grant execute on function public.board_links_sent(uuid, uuid[], boolean) to service_role;
+
+-- ================= Public jobs page (also in 2026-12-03b-jobs-page.sql) =================
+alter table public.jobs add column if not exists published    boolean not null default false;
+alter table public.jobs add column if not exists advert       text;      -- the job description people read
+alter table public.jobs add column if not exists town         text;      -- e.g. Coventry (shown, and used by Google)
+alter table public.jobs add column if not exists postcode     text;      -- e.g. CV3 4FR
+alter table public.jobs add column if not exists show_client  boolean not null default false;  -- show the client's name publicly
+alter table public.jobs add column if not exists closes_on    date;      -- stops showing after this day
+alter table public.jobs add column if not exists published_at timestamptz;
+create index if not exists jobs_published_idx on public.jobs (published, status);

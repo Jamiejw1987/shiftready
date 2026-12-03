@@ -2,7 +2,7 @@ import { appUrl } from './texts';
 
 /** The text job board applicants get. {first}, {job} and {link} are filled in for each person. */
 export const DEFAULT_APPLY_MESSAGE =
-  'Hi {first}, thanks for applying for {job} with Staff Selection UK. To be considered please register using your personal link: {link} It takes about 10 minutes. Have your share code or passport ready. Reply STOP to opt out. - Staff Selection';
+  'Hi {first}, thanks for applying for {job} with Staff Selection UK. We put shifts out every day. Register here to get them: {link} It takes about 10 minutes. Have your share code or passport ready. Reply STOP to opt out. - Staff Selection';
 
 /** The plain registration invite, as a template (same wording as regInviteText). */
 export const STANDARD_INVITE_MESSAGE =

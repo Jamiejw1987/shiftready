@@ -110,8 +110,8 @@ export default async function RegistrationsPage({ searchParams }: { searchParams
       </section>
 
       <section className="panel">
-        <h2>CV-Library applications</h2>
-        <p className="lede">Applications from CV-Library come straight in here. Each applicant is added to ShiftReady and texted their own registration link with the message below, then appears under Ready to check when they’ve finished.</p>
+        <h2>Job applications</h2>
+        <p className="lede">Applications from CV-Library and your own jobs page (<a href="/careers" target="_blank">/careers</a>) come straight in here. Each applicant is added to ShiftReady and texted their own registration link with the message below, then appears under Ready to check when they’ve finished.</p>
         <ApplyMessage current={applyText} base={appUrl()} canEdit={profile.role === 'admin'} />
         {keyRow?.value && <div style={{ marginTop: 14 }}><ApplyAddress url={applyEndpoint(keyRow.value)} /></div>}
         <div className="tablewrap" style={{ marginTop: 14 }}><table className="cards">
@@ -122,7 +122,7 @@ export default async function RegistrationsPage({ searchParams }: { searchParams
               return (
                 <tr key={a.id}>
                   <td><b>{[a.first_name, a.last_name].filter(Boolean).join(' ') || 'No name'}</b>{(a.town || a.postcode) && <><br /><span className="note">{[a.town, a.postcode].filter(Boolean).join(', ')}</span></>}{a.email && <><br /><span className="note">{a.email}</span></>}</td>
-                  <td data-l="Job">{a.job_title || a.job_ref || '-'}</td>
+                  <td data-l="Job">{a.job_title || a.job_ref || '-'}<br /><span className="note">{a.source === 'jobs-page' ? 'Jobs page' : a.source === 'cv-library' ? 'CV-Library' : a.source}</span></td>
                   <td className="num" data-l="Mobile">{a.mobile ? displayMobile(a.mobile) : a.phone_raw || '-'}</td>
                   <td data-l="Applied" title={fmtDateTime(a.created_at)}>{ago(a.created_at)}</td>
                   <td data-l="What happened"><span className={`pill ${tone}`}>{label}</span>{a.detail && <><br /><span className="note">{a.detail}</span></>}</td>

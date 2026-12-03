@@ -1,0 +1,32 @@
+/* Public jobs page: Staff Selection UK black + blue, phone first. */
+.page { min-height: 100vh; min-height: 100dvh; background: var(--bg); }
+.head { background: var(--black); color: #fff; box-shadow: 0 2px 0 var(--blue); padding: calc(18px + env(safe-area-inset-top, 0px)) 0 22px; }
+.wrap { max-width: 720px; margin: 0 auto; padding-left: var(--gutter-l); padding-right: var(--gutter-r); }
+.title { margin: 14px 0 6px; font: 800 34px/1.05 var(--f-display); text-transform: uppercase; letter-spacing: .3px; }
+.sub { margin: 0; color: #c9d0dc; font-size: 16px; }
+.list { display: grid; gap: 14px; }
+.card { display: flex; flex-direction: column; gap: 8px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; box-shadow: var(--shadow); color: inherit; margin: 0; }
+.cardLink { text-decoration: none; transition: border-color .15s; }
+.cardLink:hover { border-color: var(--blue); }
+.role { margin: 0; font: 800 26px/1.1 var(--f-display); text-transform: uppercase; }
+.meta { color: var(--muted); font-weight: 600; }
+.facts { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 16px; }
+.go { color: var(--blue-deep); font-weight: 700; }
+.advert { white-space: pre-wrap; font-size: 16px; line-height: 1.6; margin: 0; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0; background: var(--bg); border-radius: 12px; padding: 14px; }
+.kv dt { color: var(--muted); font-weight: 700; font-size: 14px; }
+.kv dd { margin: 0; font-weight: 600; }
+.h2 { margin: 0; font: 800 24px var(--f-display); text-transform: uppercase; }
+.f { display: flex; flex-direction: column; gap: 6px; }
+.label { font-weight: 700; font-size: 14px; }
+.input { min-height: 50px; border: 1px solid var(--line-strong); border-radius: 12px; padding: 10px 14px; font: 17px var(--f-body); background: var(--field); width: 100%; }
+.two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 480px) { .two { grid-template-columns: minmax(0, 1fr); } }
+.tick { display: flex; gap: 10px; align-items: flex-start; font-size: 15px; }
+.tick input { width: 22px; height: 22px; flex: none; margin-top: 1px; }
+.btn { min-height: 56px; border: 0; border-radius: 14px; background: var(--blue); color: #fff; font: 700 18px var(--f-body); cursor: pointer; box-shadow: 0 4px 12px rgba(82, 112, 255, .28); }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+.ok { margin: 0; background: var(--ok-soft); color: var(--ok); border-radius: 14px; padding: 16px; font-weight: 600; font-size: 16px; }
+.err { margin: 0; color: var(--bad); font-weight: 600; }
+.hp { position: absolute; left: -10000px; width: 1px; height: 1px; overflow: hidden; }
+.small { font-size: 13px; color: var(--muted); margin: 0; }

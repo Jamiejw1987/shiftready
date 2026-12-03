@@ -107,3 +107,26 @@ export async function setCandidate(id: string, status: 'proposed' | 'confirmed' 
   revalidatePath(`/jobs/${c.job_id}`); revalidatePath('/jobs');
   return { ok: true };
 }
+
+export type PublishInput = { published: boolean; advert: string; town: string; postcode: string; showClient: boolean; closesOn: string };
+
+/** Shows (or hides) a job on the public jobs page, with the advert people read. */
+export async function publishJob(id: string, p: PublishInput): Promise<Result> {
+  const { supabase, profile } = await requireStaff();
+  const advert = p.advert.trim().slice(0, 5000);
+  const town = p.town.trim().slice(0, 60);
+  if (p.published && advert.length < 40) return { ok: false, error: 'Write a short advert first (a few lines on the work, hours and what they need).' };
+  if (p.published && !town) return { ok: false, error: 'Add the town, e.g. Coventry. Google needs it to list the job.' };
+  const { data: cur } = await supabase.from('jobs').select('role,client_name,published,published_at').eq('id', id).maybeSingle();
+  if (!cur) return { ok: false, error: 'Job not found.' };
+  const { error } = await supabase.from('jobs').update({
+    published: p.published, advert: advert || null, town: town || null, postcode: p.postcode.trim().toUpperCase().slice(0, 10) || null,
+    show_client: p.showClient, closes_on: /^\d{4}-\d{2}-\d{2}$/.test(p.closesOn) ? p.closesOn : null,
+    published_at: p.published ? ((cur as { published_at?: string | null }).published_at ?? new Date().toISOString()) : (cur as { published_at?: string | null }).published_at ?? null,
+    updated_at: new Date().toISOString(),
+  }).eq('id', id);
+  if (error) return { ok: false, error: 'Couldn’t save. Has supabase/2026-12-03b-jobs-page.sql been run in Supabase?' };
+  if (p.published !== (cur as { published?: boolean }).published) await audit(supabase, profile.id, p.published ? 'job.published' : 'job.unpublished', `${p.published ? 'Put' : 'Took'} ${cur.role} for ${cur.client_name} ${p.published ? 'on' : 'off'} the public jobs page`);
+  revalidatePath(`/jobs/${id}`); revalidatePath('/careers'); revalidatePath(`/careers/${id}`);
+  return { ok: true, message: p.published ? 'Saved. It’s on the jobs page.' : 'Saved. Not on the jobs page.' };
+}

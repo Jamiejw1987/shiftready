@@ -9,6 +9,8 @@ import { DEFAULT_APPLY_MESSAGE, APPLY_MESSAGE_KEY, renderApplyMessage } from './
 import { sendEmail, applyEmail } from './email';
 
 type Json = Record<string, unknown>;
+/** How each source reads in notes and the audit trail. */
+export const sourceName = (s: string) => (s === 'cv-library' ? 'CV-Library' : s === 'jobs-page' ? 'our jobs page' : s === 'indeed' ? 'Indeed' : s);
 const str = (v: unknown, max = 200) => (typeof v === 'string' || typeof v === 'number' ? String(v).replace(/\s+/g, ' ').trim().slice(0, max) : '');
 const pick = (objs: Json[], ...keys: string[]) => {
   for (const o of objs) for (const k of keys) { const v = str(o?.[k]); if (v) return v; }
@@ -20,6 +22,8 @@ export type ParsedApplication = {
   externalId: string; jobRef: string; jobTitle: string; first: string; last: string; email: string;
   phoneRaw: string; mobile: string | null; postcode: string; town: string;
   cv: { name: string; type: string; bytes: Buffer } | null; payload: Json;
+  /** A temp who shared the job with them. */
+  referredBy?: string | null;
 };
 
 const SIGS: [string, string, string][] = [
@@ -126,7 +130,8 @@ export async function takeApplication(db: SupabaseClient, source: string, a: Par
   }
   let outcome: string;
   try {
-    outcome = await inviteApplicant(db, { id: app.id, source, first: a.first, last: a.last, mobile: a.mobile, phoneRaw: a.phoneRaw, jobTitle: a.jobTitle, email: a.email });
+    outcome = await inviteApplicant(db, { id: app.id, source, first: a.first, last: a.last, mobile: a.mobile, phoneRaw: a.phoneRaw, jobTitle: a.jobTitle, email: a.email, referredBy: a.referredBy ?? null });
+    if (a.referredBy) await db.from('job_applications').update({ detail: `Referred by ${a.referredBy}` }).eq('id', app.id).is('detail', null);
   } catch (e) {
     outcome = 'failed';
     await db.from('job_applications').update({ outcome, detail: `Couldn’t send the link: ${e instanceof Error ? e.message : 'unknown error'}` }).eq('id', app.id);
@@ -137,7 +142,7 @@ export async function takeApplication(db: SupabaseClient, source: string, a: Par
 /** Adds an applicant to ShiftReady and texts them their registration link, recording what happened. */
 export async function inviteApplicant(
   db: SupabaseClient,
-  a: { id: string; source: string; first: string; last: string; mobile: string | null; phoneRaw: string; jobTitle: string; email?: string | null },
+  a: { id: string; source: string; first: string; last: string; mobile: string | null; phoneRaw: string; jobTitle: string; email?: string | null; referredBy?: string | null },
 ): Promise<string> {
   const done = async (outcome: string, extra: Json = {}) => {
     await db.from('job_applications').update({ outcome, detail: null, ...extra }).eq('id', a.id);
@@ -152,7 +157,7 @@ export async function inviteApplicant(
       const src = a.source.replace(/[^a-z0-9-]/gi, '');
       const m = applyEmail({ first: a.first, job: a.jobTitle, link: `${appUrl()}/join?from=${src}` });
       const r = await sendEmail({ to: a.email, ...m, tag: 'apply-invite' });
-      await db.from('audit_log').insert({ actor: null, action: 'temp.applied', detail: `${a.first} ${a.last} applied on ${a.source === 'cv-library' ? 'CV-Library' : a.source}${a.jobTitle ? ` for ${a.jobTitle}` : ''}${r.ok ? ' and was emailed the registration link (no UK mobile found)' : ' - email failed'}` });
+      await db.from('audit_log').insert({ actor: null, action: 'temp.applied', detail: `${a.first} ${a.last} applied on ${sourceName(a.source)}${a.jobTitle ? ` for ${a.jobTitle}` : ''}${r.ok ? ' and was emailed the registration link (no UK mobile found)' : ' - email failed'}` });
       return r.ok ? done('emailed', { detail: r.status === 'dry-run' ? 'Email not configured (dry run)' : null }) : done('failed', { detail: `Email failed: ${r.error}` });
     }
     return done('no_mobile', { detail: a.phoneRaw ? 'Not a UK mobile number' : 'No phone number given' });
@@ -192,9 +197,11 @@ export async function inviteApplicant(
     if (!temp.reg_requested_at) await db.from('temps').update({ reg_requested_at: new Date().toISOString() }).eq('id', temp.id);
   }
 
+  // The note shown against them under Sign-ups: which job they applied for, and where.
+  await db.from('temps').update({ reg_note: `Job application: ${a.jobTitle || 'a job'} (applied on ${sourceName(a.source)})${a.referredBy ? `. Referred by ${a.referredBy}` : ''}` }).eq('id', temp.id);
   const body = renderApplyMessage(await applyMessage(db), { first: temp.first_name, job: a.jobTitle, token: temp.reg_token });
   const r = await sendToTemp({ db, temp, kind: 'registration', body });
-  await db.from('audit_log').insert({ actor: null, action: 'temp.applied', detail: `${a.first} ${a.last} applied on ${a.source === 'cv-library' ? 'CV-Library' : a.source}${a.jobTitle ? ` for ${a.jobTitle}` : ''}${r.ok ? ' and was texted their registration link' : ' - text failed'}` });
+  await db.from('audit_log').insert({ actor: null, action: 'temp.applied', detail: `${a.first} ${a.last} applied on ${sourceName(a.source)}${a.jobTitle ? ` for ${a.jobTitle}` : ''}${r.ok ? ' and was texted their registration link' : ' - text failed'}` });
   return done(r.ok ? (existing ? 'resent' : 'texted') : 'failed', { temp_id: temp.id, detail: r.ok ? null : `Text failed: ${r.error}` });
 }
 

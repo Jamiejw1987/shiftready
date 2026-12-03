@@ -2,12 +2,15 @@
 import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { respond, confirmBooking } from './actions';
+import { ShareJob } from '@/components/ShareJob';
 
 type Props = {
   token: string; firstName: string; tempActive: boolean; onHold?: boolean; bankUrl: string | null; offerStatus: string; standbyPos: number;
   shiftState: 'open' | 'full' | 'cancelled' | 'past' | 'busy'; placesLeft: number; otherShift?: string | null;
   /** Client-requested shift: saying yes puts them on the list for the office to confirm, it doesn't book them. */
   interestOnly?: boolean;
+  /** Link to our jobs page that credits this temp if a friend applies. */
+  shareUrl?: string | null;
   shift: { client: string; site: string; when: string; whenShort: string; hours: number; pay: number; role: string; duties: string[]; ppe: string[]; miles: number | null };
 };
 
@@ -58,7 +61,8 @@ export function OfferPanel(p: Props) {
   if (p.offerStatus === 'noshow') return <State badge="!" kind="mute" title="Marked as no-show" text="Your consultant recorded you as not attending this shift. Call the office if this is wrong." />;
   if (p.offerStatus === 'accepted')
     return <State badge="✓" kind="ok" title="Shift confirmed" text={`${s.client}, ${s.when}. Arrive 10 minutes early at ${s.site}. We'll text you a reminder the day before.`}>
-      {p.bankUrl && <><p style={{ color: 'var(--ink)', fontWeight: 600 }}>Before your first shift, add your bank details so we can pay you.</p><a className="btn blue" href={p.bankUrl}>Add bank details</a></>}</State>;
+      {p.bankUrl && <><p style={{ color: 'var(--ink)', fontWeight: 600 }}>Before your first shift, add your bank details so we can pay you.</p><a className="btn blue" href={p.bankUrl}>Add bank details</a></>}
+      {p.shareUrl && <div style={{ marginTop: 14 }}><p style={{ color: 'var(--ink)', fontWeight: 600 }}>Know someone who wants work? Send them our jobs.</p><ShareJob url={p.shareUrl} text="Temp jobs with Staff Selection UK" label="Share our jobs with a friend" /></div>}</State>;
   if (p.shiftState === 'past') return <State badge="–" kind="mute" title="This shift has passed" text="Keep an eye on your texts for new shifts." />;
   if (p.shiftState === 'busy') return <State badge="!" kind="mute" title="You already have a shift that day" text={`You’re already down for ${p.otherShift ?? 'another shift'}, so you can’t take ${s.client} as well. Call the office if you’d rather swap.`} />;
   if (p.onHold) return <State badge="!" kind="mute" title="You’re on hold" text="You’ve been placed on hold, so you can’t take shifts at the moment. Please contact the office and we’ll take you off hold." />;

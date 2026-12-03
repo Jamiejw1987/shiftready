@@ -7,6 +7,7 @@ import { findClash } from '@/lib/clash';
 import { SeriesPanel } from './SeriesPanel';
 import { seriesWhen } from '@/lib/series';
 import { PASSED_OVER } from '@/lib/format';
+import { appUrl } from '@/lib/texts';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Shift offer | ShiftReady' };
@@ -72,6 +73,7 @@ export default async function OfferPage({ params }: { params: { token: string } 
           bankUrl={t.registered_at && !t.bank_on_file ? `/b/${t.reg_token}` : null}
           offerStatus={o.status === 'declined' && o.decline_reason === 'Removed by office' ? 'removed' : o.status === 'declined' && o.decline_reason === PASSED_OVER ? 'passed' : o.status === 'accepted' && o.awaiting_confirm ? 'awaiting' : o.status}
           interestOnly={!!(s as unknown as { confirm_first?: boolean }).confirm_first}
+          shareUrl={`${appUrl()}/careers?ref=${o.temp_id}`}
           standbyPos={standbyPos}
           shiftState={s.status === 'cancelled' ? 'cancelled' : past ? 'past' : other ? 'busy' : (filled ?? 0) >= s.heads ? 'full' : 'open'}
           otherShift={other ? `${other.client}, ${shiftWhen(other)}` : null}

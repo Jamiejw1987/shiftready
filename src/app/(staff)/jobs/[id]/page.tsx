@@ -3,6 +3,8 @@ import { notFound } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
 import { displayMobile } from '@/lib/phone';
 import { JobActions, Candidates, AddCandidate, EditJob } from './JobDetail';
+import { PublishJob } from './PublishJob';
+import { appUrl } from '@/lib/texts';
 
 export const dynamic = 'force-dynamic';
 const day = (d: string | null) => (d ? new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '-');
@@ -21,6 +23,9 @@ export default async function JobPage({ params }: { params: { id: string } }) {
     const t = c.temps as unknown as { first_name: string; last_name: string; mobile: string; postcode: string | null };
     return { id: c.id, tempId: c.temp_id, status: c.status as 'proposed' | 'confirmed' | 'started' | 'dropped', name: `${t.first_name} ${t.last_name}`, mobile: displayMobile(t.mobile), postcode: t.postcode };
   });
+  // Applications from the public jobs page (job_ref is the job's id).
+  const { data: applied } = await supabase.from('job_applications').select('id,first_name,last_name,mobile,outcome,temp_id,created_at').eq('source', 'jobs-page').eq('job_ref', j.id).order('created_at', { ascending: false }).limit(200);
+  const pub = j as { published?: boolean; advert?: string | null; town?: string | null; postcode?: string | null; show_client?: boolean; closes_on?: string | null };
   const placed = list.filter((c) => c.status === 'confirmed' || c.status === 'started').length;
   const pill = j.status === 'filled' ? ['ok', 'Filled'] : j.status === 'closed' ? ['mute', 'Closed'] : placed >= j.heads ? ['blue', 'Ready to mark filled'] : ['warn', `${j.heads - placed} to fill`];
 
@@ -46,6 +51,25 @@ export default async function JobPage({ params }: { params: { id: string } }) {
           payRate: j.pay_rate != null ? String(j.pay_rate) : '', chargeRate: j.charge_rate != null ? String(j.charge_rate) : '',
           shiftPattern: j.shift_pattern ?? '', startDate: j.start_date ?? '', location: j.location ?? '', requirements: j.requirements ?? '', notes: j.notes ?? '',
         }} />
+      </section>
+
+      <section className="panel">
+        <PublishJob id={j.id} ready={'published' in j} url={`${appUrl()}/careers/${j.id}`} initial={{
+          published: !!pub.published, advert: pub.advert ?? '', town: pub.town ?? '', postcode: pub.postcode ?? '', showClient: !!pub.show_client, closesOn: pub.closes_on ?? '',
+        }} />
+        {(applied ?? []).length > 0 && <>
+          <h3 style={{ marginBottom: 6 }}>Applied on the jobs page ({applied!.length})</h3>
+          <div className="tablewrap"><table className="cards">
+            <thead><tr><th>Applicant</th><th>Mobile</th><th>Applied</th><th></th></tr></thead>
+            <tbody>{applied!.map((a) => (
+              <tr key={a.id}>
+                <td><b>{[a.first_name, a.last_name].filter(Boolean).join(' ')}</b></td>
+                <td className="num" data-l="Mobile">{a.mobile ? displayMobile(a.mobile) : '-'}</td>
+                <td data-l="Applied">{new Date(a.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}{a.outcome === 'already_registered' ? ' · already registered' : ''}</td>
+                <td>{a.temp_id && <Link className="btn ghost small" href={`/temps/${a.temp_id}`}>Open</Link>}</td>
+              </tr>))}</tbody>
+          </table></div>
+        </>}
       </section>
 
       <section className="panel">
