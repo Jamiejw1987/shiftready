@@ -5,6 +5,7 @@ import { sendSms, sendToTemp } from './sms';
 import { respondToOffer, type OfferAction } from './offerFlow';
 import { awaitingFor, answerBooking } from './confirm';
 import { shiftWhen } from './format';
+import { clockByText } from './clock';
 import {
   appUrl, replyInterested, REPLY_CLOSED, OPTED_IN_REPLY, OPTED_OUT_REPLY, replyAccepted, replyDeclined, replyFull, replyStandby, REPLY_HELP, REPLY_NO_OFFER, REPLY_ON_HOLD, REPLY_ATTENDED, replyClash, replyHours, confirmedReply, replyPassed, REPLY_HELD } from './texts';
 
@@ -52,6 +53,13 @@ export async function handleInbound(params: Record<string, string>): Promise<voi
       await reply(OPTED_OUT_REPLY);
     }
     return;
+  }
+
+  // QR clock-in sites: workers without a smartphone text IN when they arrive and OUT when they leave.
+  const CLOCK_IN = ['IN', 'CLOCK IN', 'SIGN IN', 'SIGNING IN', 'CLOCKING IN'], CLOCK_OUT = ['OUT', 'CLOCK OUT', 'SIGN OUT', 'SIGNING OUT', 'CLOCKING OUT'];
+  if (CLOCK_IN.includes(word) || CLOCK_OUT.includes(word)) {
+    const answer = await clockByText(db, t, CLOCK_IN.includes(word) ? 'in' : 'out').catch(() => null);
+    if (answer) { await reply(answer); return; }
   }
 
   // Opting in: the welcome button, START, or YES from someone not yet opted in.

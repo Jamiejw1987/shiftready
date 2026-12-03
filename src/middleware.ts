@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 // Pages anyone can open: sign-in, invite/reset links, temps' private links, Twilio and cron endpoints.
-const PUBLIC = [/^\/portal\/(login|auth|manifest\.webmanifest)/, /^\/login/, /^\/auth\//, /^\/o\//, /^\/s\//, /^\/v\//, /^\/careers(\/|$)/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/w\//, /^\/r\//, /^\/b\//, /^\/me\//, /^\/i\//, /^\/site(\/|$)/, /^\/api\/inductions\/[^/]+\/dayone$/, /^\/join/, /^\/register$/, /^\/apply$/, /^\/api\/sms\//, /^\/api\/cron\//, /^\/api\/apply\//, /^\/api\/inbound\//];
+const PUBLIC = [/^\/portal\/(login|auth|manifest\.webmanifest)/, /^\/login/, /^\/auth\//, /^\/o\//, /^\/s\//, /^\/v\//, /^\/c\//, /^\/careers(\/|$)/, /^\/robots\.txt$/, /^\/sitemap\.xml$/, /^\/w\//, /^\/r\//, /^\/b\//, /^\/me\//, /^\/i\//, /^\/site(\/|$)/, /^\/api\/inductions\/[^/]+\/dayone$/, /^\/join/, /^\/register$/, /^\/apply$/, /^\/api\/sms\//, /^\/api\/cron\//, /^\/api\/apply\//, /^\/api\/inbound\//];
 
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
@@ -35,6 +35,10 @@ export async function middleware(request: NextRequest) {
     url.search = '';
     return NextResponse.redirect(url);
   }
+  // A temp opening one of their own links: remember them on this phone, so scanning a site's QR poster
+  // (/c/<code>) knows who they are with no code or password. Holds only the link's token.
+  const own = path.match(/^\/(s|me|r|b)\/([0-9a-f-]{36})\/?$/i) ?? path.match(/^\/(v)\/([A-Za-z0-9]{6})\/?$/);
+  if (own) response.cookies.set('sr_who', `${own[1]}:${own[2]}`, { httpOnly: true, secure: true, sameSite: 'lax', path: '/', maxAge: 400 * 864e2 });
   return response;
 }
 

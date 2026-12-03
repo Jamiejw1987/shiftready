@@ -7,6 +7,8 @@ import { AddToPool } from './AddToPool';
 import { DeletePool } from './DeletePool';
 import { MergePool } from './MergePool';
 import { SigninSettings } from '../../signin/SigninControls';
+import { ClockPanel } from './ClockPanel';
+import { qrSvg, clockUrl } from '@/lib/clockPoster';
 import { londonNow, mondayOf, addDays, nextWeek, weekLabel, effectiveDays } from '@/lib/poolWeek';
 
 export const dynamic = 'force-dynamic';
@@ -26,6 +28,9 @@ export default async function PoolPage({ params, searchParams }: { params: { id:
   if (mergedInto) redirect(`/pools/${mergedInto}`);
   // Sign-in sheet settings (skipped quietly before the sign-in sheets SQL is run).
   const { data: si, error: siErr } = await supabase.from('pools').select('signin_emails,signin_name').eq('id', pool.id).maybeSingle();
+  // QR clock-in (skipped quietly before supabase/2026-12-03c-qr-clock.sql is run).
+  const { data: ck, error: ckErr } = await supabase.from('pools').select('clock_code,clock_label,clock_radius_m').eq('id', pool.id).maybeSingle();
+  const clockSvg = ck?.clock_code ? await qrSvg(ck.clock_code) : null;
   // Other pools this one could be merged into.
   const { data: others } = await supabase.from('pools').select('id,client,site,site_postcode,merged_into,client_sites(name),pool_members(count)').neq('id', pool.id).order('client').order('site');
   const { data: raw } = await supabase.from('pool_members').select('id,temp_id,days,source,last_shift,temps(first_name,last_name,mobile,status)').eq('pool_id', pool.id);
@@ -98,6 +103,12 @@ export default async function PoolPage({ params, searchParams }: { params: { id:
         {siErr
           ? <p className="note">Run <b>supabase/2026-11-29-signin-sheets.sql</b> in Supabase to switch on sign-in sheets for this site.</p>
           : <SigninSettings poolId={pool.id} emails={si?.signin_emails ?? ''} name={si?.signin_name ?? ''} placeholder={`${pool.client} ${siteName ?? pool.site}`} />}
+      </section>
+      <section className="panel">
+        {ckErr
+          ? <p className="note">Run <b>supabase/2026-12-03c-qr-clock.sql</b> in Supabase to switch on QR clock-in for this site.</p>
+          : <ClockPanel poolId={pool.id} on={!!ck?.clock_code} svg={clockSvg} label={ck?.clock_label ?? ''} defaultLabel={si?.signin_name || `${pool.client} ${siteName ?? pool.site}`}
+              radius={ck?.clock_radius_m ?? 300} emails={si?.signin_emails ?? ''} url={ck?.clock_code ? clockUrl(ck.clock_code) : null} />}
       </section>
       <section className="panel">
         <AddToPool poolId={pool.id} />

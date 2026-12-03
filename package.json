@@ -17,6 +17,7 @@
     "jszip": "^3.10.2",
     "next": "14.2.35",
     "pdf-lib": "1.17.1",
+    "qrcode": "1.5.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "server-only": "0.0.1",
@@ -25,6 +26,7 @@
   },
   "devDependencies": {
     "@types/node": "20.17.10",
+    "@types/qrcode": "1.5.5",
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.5",
     "@types/web-push": "3.6.4",

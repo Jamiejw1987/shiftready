@@ -1,0 +1,20 @@
+/* QR clock-in: Staff Selection UK black + blue, one big button, phone first. */
+.page { min-height: 100vh; min-height: 100dvh; background: var(--bg); }
+.head { background: var(--black); color: #fff; box-shadow: 0 2px 0 var(--blue); padding: calc(18px + env(safe-area-inset-top, 0px)) var(--gutter-r) 20px var(--gutter-l); }
+.head > * { max-width: 480px; margin-left: auto; margin-right: auto; }
+.site { margin: 12px auto 0; color: #c9d0dc; font-weight: 600; font-size: 16px; }
+.title { margin: 4px auto 0; font: 800 32px/1.05 var(--f-display); text-transform: uppercase; }
+.body { max-width: 480px; margin: 0 auto; padding: 18px var(--gutter-r) calc(32px + env(safe-area-inset-bottom, 0px)) var(--gutter-l); display: flex; flex-direction: column; gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 18px; display: flex; flex-direction: column; gap: 8px; margin: 0; box-shadow: var(--shadow); }
+.card p { margin: 0; line-height: 1.5; }
+.h2 { margin: 0; font: 800 24px var(--f-display); text-transform: uppercase; }
+.shift { font-size: 20px; }
+.small { font-size: 14px; color: var(--muted); }
+.big { min-height: 72px; border: 0; border-radius: 18px; background: var(--blue); color: #fff; font: 800 22px var(--f-body); cursor: pointer; box-shadow: 0 6px 16px rgba(82, 112, 255, .3); }
+.big:disabled, .second:disabled { opacity: .55; cursor: not-allowed; }
+.second { min-height: 52px; border: 2px solid var(--ink); border-radius: 14px; background: #fff; color: var(--ink); font: 700 16px var(--f-body); cursor: pointer; }
+.summary { font-weight: 700; cursor: pointer; min-height: 32px; }
+.label { font-weight: 700; font-size: 14px; }
+.input { min-height: 50px; border: 1px solid var(--line-strong); border-radius: 12px; padding: 10px 12px; font: 17px var(--f-body); background: var(--field); }
+.ok { margin: 0; background: var(--ok-soft); color: var(--ok); border-radius: 14px; padding: 16px; font-weight: 700; font-size: 17px; }
+.err { margin: 0; background: var(--bad-soft); color: var(--bad); border-radius: 14px; padding: 16px; font-weight: 600; }
