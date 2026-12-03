@@ -25,7 +25,7 @@ export function CareersView({ all, referred: ref, searchParams }: { all: PublicJ
           <Link href={`/join${ref ? '?from=referral' : ''}`} className={css.topBtn}>Register</Link>
         </div>
         <div className={css.wrap}>
-          <h1 className={css.title}>Find temp work near you</h1>
+          <h1 className={css.title}>Find work near you</h1>
           <p className={css.sub}>{ref ? `${ref.first} thought you might like to work with us. ` : ''}Apply in a minute. We text you a link to register, then send shifts straight to your phone.</p>
           <form className={css.search} action="/careers" role="search">
             {ref && <input type="hidden" name="ref" value={ref.id} />}
