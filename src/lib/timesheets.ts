@@ -151,7 +151,7 @@ export async function parseTimesheets(file: Buffer): Promise<Parsed> {
 
 // ---------- matching names to temps ----------
 
-const tokens = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z\s'-]/g, ' ').split(/[\s'-]+/).filter((w) => w.length > 1);
+export const tokens = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z\s'-]/g, ' ').split(/[\s'-]+/).filter((w) => w.length > 1);
 
 function lev(a: string, b: string): number {
   if (Math.abs(a.length - b.length) > 2) return 3;
@@ -168,10 +168,10 @@ function lev(a: string, b: string): number {
 }
 const near = (a: string, b: string) => a === b || lev(a, b) <= (Math.min(a.length, b.length) >= 6 ? 2 : 1);
 
-type Temp = { id: string; first: string[]; last: string[]; name: string; hasNi: boolean };
+export type Temp = { id: string; first: string[]; last: string[]; name: string; hasNi: boolean };
 
 /** exact: first and surname both appear (any order, extra middle names fine). close: same, allowing small spelling slips. */
-function score(file: string[], t: Temp): 'exact' | 'close' | null {
+export function score(file: string[], t: Temp): 'exact' | 'close' | null {
   const has = (ws: string[], exact: boolean) => ws.some((w) => file.some((f) => (exact ? f === w : near(f, w))));
   if (has(t.first, true) && has(t.last, true)) return 'exact';
   if (has(t.first, false) && has(t.last, false)) return 'close';

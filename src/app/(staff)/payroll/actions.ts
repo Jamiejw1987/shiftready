@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { encryptionReady } from '@/lib/crypto';
 import { parseTimesheets, loadTemps, matchPeople, payrollWorkbook, TimesheetError, type ConvertResult } from '@/lib/timesheets';
 import { matchStarters, startersWorkbook, type StarterResult } from '@/lib/starters';
+import { lookupNi, niWorkbook, type NiRow } from '@/lib/nilookup';
 
 /** Admins and the people ticked as payroll contacts on the Team page. */
 async function payrollStaff() {
@@ -37,6 +38,40 @@ export async function downloadStarters(text: string): Promise<{ ok: boolean; err
     return { ok: true, file: buf.toString('base64'), count: names.length };
   } catch {
     return { ok: false, error: 'Couldn’t build the file. Check FIELD_ENCRYPTION_KEY in Vercel hasn’t changed, then try again.' };
+  }
+}
+
+// ---------- NI lookup: paste first and last names, get the list back with NI numbers ----------
+
+/** Shows NI numbers on screen, so every lookup is logged with the names matched. */
+export async function lookupNiNumbers(text: string): Promise<{ ok: boolean; error?: string; rows?: NiRow[] }> {
+  const s = await payrollStaff();
+  if (!s) return { ok: false, error: 'Only admins and payroll contacts can use this.' };
+  if (!encryptionReady()) return { ok: false, error: 'Encryption key missing. Check FIELD_ENCRYPTION_KEY in Vercel.' };
+  try {
+    const rows = await lookupNi(createAdminClient(), text.slice(0, 100_000));
+    if (!rows.length) return { ok: false, error: 'Paste at least one name.' };
+    const shown = [...new Set(rows.flatMap((r) => (r.match ? [r.match] : r.options)).filter((o) => o.ni).map((o) => o.name))];
+    if (shown.length) await audit(s.supabase, s.profile.id, 'payroll.ni_lookup',
+      `Looked up NI numbers for ${shown.length}: ${shown.join(', ')}`.slice(0, 4000));
+    return { ok: true, rows };
+  } catch {
+    return { ok: false, error: 'Couldn’t look the names up. Try again.' };
+  }
+}
+
+/** Re-runs the lookup on the server and returns the list as Excel, applying the picks made for names that needed checking. */
+export async function downloadNiNumbers(text: string, choices: Record<number, string>): Promise<{ ok: boolean; error?: string; file?: string }> {
+  const s = await payrollStaff();
+  if (!s) return { ok: false, error: 'Only admins and payroll contacts can use this.' };
+  if (!encryptionReady()) return { ok: false, error: 'Encryption key missing. Check FIELD_ENCRYPTION_KEY in Vercel.' };
+  try {
+    const rows = await lookupNi(createAdminClient(), text.slice(0, 100_000));
+    if (!rows.length) return { ok: false, error: 'Paste at least one name.' };
+    await audit(s.supabase, s.profile.id, 'payroll.ni_lookup_downloaded', `Downloaded NI number list for ${rows.length} names`);
+    return { ok: true, file: (await niWorkbook(rows, choices ?? {})).toString('base64') };
+  } catch {
+    return { ok: false, error: 'Couldn’t build the file. Try again.' };
   }
 }
 
