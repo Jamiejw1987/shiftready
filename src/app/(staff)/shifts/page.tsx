@@ -10,7 +10,7 @@ export const dynamic = 'force-dynamic';
 
 type Shift = { id: string; client: string; job_type: string; site_postcode: string; shift_date: string; start_time: string; end_time: string; heads: number; status: string; sent_by: string | null; series_id: string | null; confirm_first?: boolean; request_id?: string | null; offers: { status: string }[] | null };
 
-export default async function ShiftsPage() {
+export default async function ShiftsPage({ searchParams }: { searchParams: { by?: string } }) {
   const { supabase, profile } = await requireStaff();
   const since = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
   const [{ data: rows }, { data: users }] = await Promise.all([
@@ -20,7 +20,14 @@ export default async function ShiftsPage() {
   const name = (id: string | null) => users?.find((u) => u.id === id)?.full_name ?? '';
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
   const admin = profile.role === 'admin';
-  const shifts = (rows ?? []) as Shift[];
+  const allShifts = (rows ?? []) as Shift[];
+  // Filter by who sent the shift (e.g. only Rebecca's). Weekly shifts follow their first day.
+  const senders = [...new Set(allShifts.map((s) => s.sent_by).filter((x): x is string => !!x))]
+    .map((id) => ({ id, name: name(id) || 'Unknown' }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const by = searchParams.by && senders.some((u) => u.id === searchParams.by) ? searchParams.by : null;
+  const shifts = by ? allShifts.filter((s) => s.sent_by === by) : allShifts;
+  const byName = by ? name(by) : '';
   const singles = shifts.filter((s) => !s.series_id);
   const upcoming = singles.filter((s) => s.shift_date >= today && s.status !== 'cancelled');
   const old = singles.filter((s) => s.shift_date < today || s.status === 'cancelled').reverse();
@@ -69,7 +76,7 @@ export default async function ShiftsPage() {
             </tr>
           );
         })}
-        {!list.length && !extra.length && <tr><td colSpan={7} className="note">{past ? 'Nothing in the last 60 days.' : 'No upcoming shifts. Create one above.'}</td></tr>}
+        {!list.length && !extra.length && <tr><td colSpan={7} className="note">{by ? (past ? `Nothing of ${byName}'s in the last 60 days.` : `${byName} has no upcoming shifts.`) : past ? 'Nothing in the last 60 days.' : 'No upcoming shifts. Create one above.'}</td></tr>}
       </tbody>
     </table></div>
   );
@@ -78,8 +85,19 @@ export default async function ShiftsPage() {
     <>
       <ShiftForm />
       <section className="panel">
-        <h2>Upcoming shifts</h2>
+        <h2>Upcoming shifts{byName ? ` · ${byName}` : ''}</h2>
         <p className="lede">Open one to see the live board.</p>
+        {senders.length > 1 && (
+          <div style={{ marginBottom: 14 }}>
+            <div className="note" style={{ marginBottom: 6 }}>Show shifts sent by</div>
+            <div className="chips">
+              <Link href="/shifts" className={`chip${by ? '' : ' on'}`}>Everyone</Link>
+              {senders.map((u) => (
+                <Link key={u.id} href={`/shifts?by=${u.id}`} className={`chip${by === u.id ? ' on' : ''}`}>{u.name}</Link>
+              ))}
+            </div>
+          </div>
+        )}
         {table(upcoming, false, weekRows(true))}
       </section>
       <section className="panel">
