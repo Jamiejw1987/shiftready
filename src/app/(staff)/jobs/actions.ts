@@ -1,4 +1,5 @@
 'use server';
+import { searchTemps } from '@/lib/tempSearch';
 import { revalidatePath } from 'next/cache';
 import { requireStaff, audit } from '@/lib/auth';
 import { displayMobile } from '@/lib/phone';
@@ -68,14 +69,7 @@ export async function findTempsForJob(jobId: string, q: string) {
   const { supabase } = await requireStaff();
   const query = q.trim();
   if (query.length < 2) return [];
-  const digits = query.replace(/\D/g, '');
-  const { data: temps } = await supabase.from('temps').select('id,first_name,last_name,mobile,postcode,status').in('status', ['active', 'hold', 'pending', 'invited', 'review']).limit(3000);
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = (temps ?? []).filter((x) => {
-    const name = `${x.first_name} ${x.last_name}`.toLowerCase();
-    const mob = displayMobile(x.mobile).replace(/\D/g, '');
-    return (digits.length >= 4 && mob.includes(digits.replace(/^44/, '0'))) || (words.length > 0 && words.every((w) => name.includes(w)));
-  }).slice(0, 8);
+  const hits = await searchTemps(supabase, query, ['active', 'hold', 'pending', 'invited', 'review']);
   const { data: on } = hits.length ? await supabase.from('job_candidates').select('temp_id').eq('job_id', jobId).in('temp_id', hits.map((h) => h.id)) : { data: [] };
   const already = new Set((on ?? []).map((o) => o.temp_id));
   return hits.map((x) => ({ id: x.id, name: `${x.first_name} ${x.last_name}`, mobile: displayMobile(x.mobile), postcode: x.postcode, status: x.status, onJob: already.has(x.id) }));

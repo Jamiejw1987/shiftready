@@ -1,4 +1,5 @@
 'use server';
+import { searchTemps } from '@/lib/tempSearch';
 import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { requireStaff, audit } from '@/lib/auth';
@@ -429,14 +430,7 @@ export async function findTempsForShift(shiftId: string, q: string) {
   const { supabase } = await requireStaff();
   const query = q.trim();
   if (query.length < 2) return [];
-  const digits = query.replace(/\D/g, '');
-  const { data: temps } = await supabase.from('temps').select('id,first_name,last_name,mobile,postcode,status').in('status', ['active', 'hold', 'pending']).limit(2000);
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const hits = (temps ?? []).filter((t) => {
-    const name = `${t.first_name} ${t.last_name}`.toLowerCase();
-    const mob = displayMobile(t.mobile).replace(/\D/g, '');
-    return (digits.length >= 4 && mob.includes(digits.replace(/^44/, '0'))) || (words.length && words.every((w) => name.includes(w)));
-  }).slice(0, 8);
+  const hits = await searchTemps(supabase, query, ['active', 'hold', 'pending']);
   const { data: s } = await supabase.from('shifts').select('id,shift_date,start_time,end_time,client_id').eq('id', shiftId).maybeSingle();
   const { data: mine } = await supabase.from('offers').select('temp_id,status').eq('shift_id', shiftId).in('temp_id', hits.map((h) => h.id));
   const booked = s ? await bookingsNear(supabase, hits.map((h) => h.id), s.shift_date) : new Map();
