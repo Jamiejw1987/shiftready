@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/allRows';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
@@ -30,12 +31,12 @@ export default async function ShiftBoard({ params, searchParams }: { params: { i
   const { supabase } = await requireStaff();
   const { data: s } = await supabase.from('shifts').select('*').eq('id', params.id).maybeSingle();
   if (!s) notFound();
-  const { data: offersRaw } = await supabase
+  // Every offer, not just the first 1,000 (a shift sent to lots of temps lost people further away).
+  const offers = await allRows<OfferRow>(() => supabase
     .from('offers')
     .select('id,temp_id,status,decline_reason,awaiting_confirm,checkin_sent_at,checkin_reply,checkin_alerted_at,standby_at,distance_miles,responded_at,temps(first_name,last_name,mobile,registered_at,bank_on_file)')
     .eq('shift_id', s.id)
-    .order('distance_miles');
-  const offers = (offersRaw ?? []) as unknown as OfferRow[];
+    .order('distance_miles').order('id'));
   const confirmed = offers.filter((o) => o.status === 'accepted').sort((a, b) => (a.responded_at ?? '').localeCompare(b.responded_at ?? ''));
   const standby = offers.filter((o) => o.status === 'standby').sort((a, b) => (a.standby_at ?? '').localeCompare(b.standby_at ?? ''));
   const declined = offers.filter((o) => o.status === 'declined');

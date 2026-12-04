@@ -1,3 +1,4 @@
+import { allRows } from '@/lib/allRows';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { requireStaff } from '@/lib/auth';
@@ -16,8 +17,8 @@ export default async function SeriesBoard({ params, searchParams }: { params: { 
   const { supabase, profile } = await requireStaff();
   const { data: days } = await supabase.from('shifts').select('*').eq('series_id', params.id).order('shift_date');
   if (!days?.length) notFound();
-  const { data: raw } = await supabase.from('offers').select('id,shift_id,temp_id,status,available,awaiting_confirm,distance_miles,temps(first_name,last_name,mobile)').in('shift_id', days.map((d) => d.id));
-  const offers = (raw ?? []) as unknown as Offer[];
+  // Every offer across the week (temps x days easily passes Supabase's 1,000-row limit, which dropped people off the grid).
+  const offers = await allRows<Offer>(() => supabase.from('offers').select('id,shift_id,temp_id,status,available,awaiting_confirm,distance_miles,temps(first_name,last_name,mobile)').in('shift_id', days.map((d) => d.id)).order('id'));
   const s0 = days[0];
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
 
