@@ -8,13 +8,14 @@ import { TempLink } from '@/components/TempLink';
 import { BoardEditor, type PickShift } from './BoardEditor';
 import { RemindPanel } from './RemindPanel';
 import { reminderCounts } from '../actions';
+import { ShiftForm } from '../../shifts/ShiftForm';
 
 export const dynamic = 'force-dynamic';
 
 type Shift = { id: string; client: string; site: string; site_postcode: string; shift_date: string; start_time: string; end_time: string; heads: number; status: string; job_type: string; offers: { status: string }[] | null };
 type Pick = { id: string; status: string; temp_id: string; responded_at: string | null; temps: { first_name: string; last_name: string; mobile: string } | null; shifts: { id: string; client: string; shift_date: string; start_time: string; end_time: string } | null };
 
-export default async function BoardDetail({ params }: { params: { id: string } }) {
+export default async function BoardDetail({ params, searchParams }: { params: { id: string }; searchParams: { added?: string } }) {
   const { supabase } = await requireStaff();
   const { data: b } = await supabase.from('boards').select('id,slug,title,intro,active').eq('id', params.id).maybeSingle();
   if (!b) notFound();
@@ -58,6 +59,12 @@ export default async function BoardDetail({ params }: { params: { id: string } }
       </section>
 
       {sentTo ? <RemindPanel boardId={b.id} area={area} unopened={counts.unopened} unpicked={counts.unpicked} sample={boardUrl('AbC123')} /> : null}
+
+      {searchParams.added && <p className="okmsg">{Number(searchParams.added) > 1 ? `${searchParams.added} new shifts` : 'New shift'} created and added to this board. Nobody has been texted yet.</p>}
+      <details style={{ marginBottom: 16 }}>
+        <summary className="btn blue" style={{ display: 'inline-flex', cursor: 'pointer' }}>+ Create a new shift on this board</summary>
+        <div style={{ marginTop: 12 }}><ShiftForm boardId={b.id} /></div>
+      </details>
 
       <BoardEditor board={{ id: b.id, slug: b.slug, title: b.title, intro: b.intro ?? '', active: b.active }} shifts={shifts} chosen={chosen} />
 

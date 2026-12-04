@@ -30,6 +30,8 @@ export type ShiftInput = {
   firstCome?: boolean;
   /** Build a sign-in sheet for this shift (usually bigger sites). */
   signinSheet?: boolean;
+  /** Made on a shift board: goes straight onto that board, nobody is texted (temps see it when the board is texted). */
+  boardId?: string;
 };
 
 /** A temp in the "who it goes to" list, before sending. `leftOut`: a consultant unticked them when this shift went out before. */
@@ -146,6 +148,8 @@ export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false
   if (!(input.radius > 0 && input.radius <= 100)) problems.push('radius (1 to 100 miles)');
   if (problems.length) return { ok: false, error: 'Check the ' + problems.join(', ') + '.' };
   if (input.date < new Date().toISOString().slice(0, 10)) return { ok: false, error: 'That date is in the past.' };
+
+  if (input.boardId) return createForBoard(supabase, profile, input);
 
   // Made from a client request: one day, linked to the request and its client and site.
   let link: { client_id: string; site_id: string; request_id: string; confirm_first: true } | null = null;
@@ -765,4 +769,40 @@ export async function markOnSite(offerId: string, on: boolean) {
   await audit(supabase, profile.id, on ? 'offer.on_site' : 'offer.on_site_undone', `${on ? 'Marked' : 'Un-marked'} ${t?.first_name} ${t?.last_name} as on site for ${s.client} (${shiftWhen(s)})`);
   revalidatePath(`/shifts/${o.shift_id}`);
   return { ok: true };
+}
+
+/**
+ * A shift made from a shift board: one shift per day picked (each its own block on the board), nobody texted,
+ * temps say they're interested from the board and the office confirms them. Added to the end of the board.
+ */
+async function createForBoard(supabase: Db, profile: Me, input: ShiftInput): Promise<{ ok: false; error: string } | never> {
+  const boardId = input.boardId!;
+  const { data: b } = await supabase.from('boards').select('id,title').eq('id', boardId).maybeSingle();
+  if (!b) return { ok: false, error: 'Board not found. Refresh the page.' };
+  const dates = [...new Set([...(input.dates ?? []), ...(input.dates?.length ? [] : [input.date])].filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)))].sort();
+  if (!dates.length) return { ok: false, error: 'Pick at least one day.' };
+  if (dates.length > 14) return { ok: false, error: 'Choose up to 14 days.' };
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  if (dates[0] < today) return { ok: false, error: 'One of the days is in the past.' };
+  const pc = normalisePostcode(input.sitePostcode);
+  const point = await geocodePostcode(pc);
+  if (!point) return { ok: false, error: `We couldn’t find the postcode ${pc}.` };
+  const base = {
+    client: input.client.trim(), site: input.site.trim(), site_postcode: pc, lat: point.lat, lng: point.lng,
+    start_time: input.start, end_time: input.end, job_type: input.jobType,
+    duties: input.duties.split('\n').map((x) => x.trim()).filter(Boolean),
+    pay_rate: Math.round(input.pay * 100) / 100, heads: Math.round(input.heads), radius_miles: input.radius,
+    ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: profile.id, confirm_first: true,
+  };
+  const { data: made, error } = await insertShifts(supabase, dates.map((shift_date) => ({ ...base, shift_date })), []);
+  if (error || !made?.length) return { ok: false, error: 'Couldn’t save the shift. Try again.' };
+  const ids = (made as { id: string }[]).map((x) => x.id);
+  if (input.signinSheet) await supabase.from('shifts').update({ signin_sheet: true }).in('id', ids);
+  const { data: last } = await supabase.from('board_shifts').select('position').eq('board_id', boardId).order('position', { ascending: false }).limit(1).maybeSingle();
+  const from = (last?.position ?? -1) + 1;
+  await supabase.from('board_shifts').upsert(ids.map((shift_id, i) => ({ board_id: boardId, shift_id, position: from + i })), { onConflict: 'board_id,shift_id' });
+  await supabase.from('boards').update({ updated_at: new Date().toISOString() }).eq('id', boardId);
+  await audit(supabase, profile.id, 'shift.created', `Created ${base.client} shift${ids.length > 1 ? `s on ${ids.length} days` : ` (${shiftWhen(made[0] as DayRow)})`} on the "${b.title}" shift board, not texted`);
+  revalidatePath('/shifts'); revalidatePath(`/boards/${boardId}`);
+  redirect(`/boards/${boardId}?added=${ids.length}`);
 }

@@ -12,7 +12,7 @@ const weekdaysFrom = (iso: string) => Array.from({ length: 7 }, (_, i) => addDay
 type Prefill = { client: string; site: string; sitePostcode: string; date: string; start: string; end: string; jobType: string; duties: string; heads: string };
 
 /** Create a shift. With a requestId it's made from a client's request: filled in from it, one day only. */
-export function ShiftForm({ prefill, requestId }: { prefill?: Prefill; requestId?: string } = {}) {
+export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; requestId?: string; boardId?: string } = {}) {
   const [pending, start] = useTransition();
   const [f, setF] = useState({
     client: '', site: '', sitePostcode: '', date: tomorrow(), start: '06:00', end: '14:00',
@@ -20,7 +20,9 @@ export function ShiftForm({ prefill, requestId }: { prefill?: Prefill; requestId
     ...(prefill ?? {}),
   });
   const [multi, setMulti] = useState(false);
-  const [noSend, setNoSend] = useState(false);
+  const [noSendBox, setNoSend] = useState(false);
+  // On a shift board nobody is texted: temps see it when the board is texted.
+  const noSend = noSendBox || !!boardId;
   const [firstCome, setFirstCome] = useState(false);
   const [signinSheet, setSigninSheet] = useState(false);
   const [days, setDays] = useState<string[]>([]);
@@ -48,15 +50,17 @@ export function ShiftForm({ prefill, requestId }: { prefill?: Prefill; requestId
     if (!noSend && temps.length && !going) return setErr('Everyone is unticked. Tick at least one person, or choose “Don’t send it out”.');
     if (!confirming && !noSend) return setConfirming(true);
     start(async () => {
-      const r = await createAndSendShift({ ...f, date: multi && days.length ? days[0] : f.date, pay: parseFloat(f.pay), heads: parseInt(f.heads), radius: parseFloat(f.radius), dates: multi ? days : undefined, noSend, requestId, exclude: [...excluded], firstCome: !requestId && firstCome, signinSheet });
+      const r = await createAndSendShift({ ...f, date: multi && days.length ? days[0] : f.date, pay: parseFloat(f.pay), heads: parseInt(f.heads), radius: parseFloat(f.radius), dates: multi ? days : undefined, noSend, requestId, boardId, exclude: [...excluded], firstCome: !requestId && firstCome, signinSheet });
       if (r && !r.ok) { setErr(r.error); setConfirming(false); }
     });
   }
 
   return (
     <section className="panel">
-      {requestId ? <h2>Create the shift</h2> : <h1>Create shift</h1>}
-      <p className="lede">{requestId
+      {boardId ? <h2 style={{ marginTop: 0 }}>Create a new shift for this board</h2> : requestId ? <h2>Create the shift</h2> : <h1>Create shift</h1>}
+      <p className="lede">{boardId
+        ? 'It goes straight onto this board. Nobody is texted: temps see it when you text the board, and anyone who picks it shows under Interested for you to ring and book.'
+        : requestId
         ? 'Filled in from the client’s request. Add the pay rate, check the details and send it. Temps can only say they’re interested: nobody is booked until you confirm them on the board.'
         : 'Offers go by text to active temps cleared for the job type, within the radius of the site.'}</p>
       <div className="form">
@@ -69,13 +73,13 @@ export function ShiftForm({ prefill, requestId }: { prefill?: Prefill; requestId
         <div className="f"><label className="l" htmlFor="jobType">Job type</label>
           <select id="jobType" value={f.jobType} onChange={set('jobType')}>{JOB_TYPES.map((t) => <option key={t}>{t}</option>)}</select></div>
         {!requestId && <div className="f w4">
-          <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={multi} onChange={(e) => { setMulti(e.target.checked); setDays(e.target.checked ? weekdaysFrom(f.date) : []); setConfirming(false); }} /> Same shift on several days (one text, temps choose their days)</label>
+          <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={multi} onChange={(e) => { setMulti(e.target.checked); setDays(e.target.checked ? weekdaysFrom(f.date) : []); setConfirming(false); }} /> {boardId ? 'Same shift on several days (each day shows as its own shift on the board)' : 'Same shift on several days (one text, temps choose their days)'}</label>
           {multi && (
             <div className="chips" style={{ marginTop: 8 }}>{Array.from({ length: 7 }, (_, i) => addDays(f.date, i)).map((x) => (
               <label className="chip" key={x}><input type="checkbox" checked={days.includes(x)} onChange={() => { setDays(days.includes(x) ? days.filter((y) => y !== x) : [...days, x].sort()); setConfirming(false); }} /> {label(x)}</label>
             ))}</div>
           )}
-          {multi && <span className="note">Heads needed is per day. Temps reply with the days they can do, then you book people from the week view.</span>}
+          {multi && !boardId && <span className="note">Heads needed is per day. Temps reply with the days they can do, then you book people from the week view.</span>}
         </div>}
         <div className="f w4"><label className="l" htmlFor="duties">Duties (one per line)</label><textarea id="duties" value={f.duties} onChange={set('duties')} /></div>
         <div className="f"><label className="l" htmlFor="pay">Pay (£/hr)</label><input id="pay" type="number" step="0.05" min="0" value={f.pay} onChange={set('pay')} /></div>
@@ -89,7 +93,7 @@ export function ShiftForm({ prefill, requestId }: { prefill?: Prefill; requestId
       <div className="bar">
         <span className="note" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={signinSheet} onChange={(e) => setSigninSheet(e.target.checked)} /> Include a sign-in sheet (bigger sites: names go on as people are booked, signed in and out on the site tablet)</label>
-          <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={noSend} onChange={(e) => { setNoSend(e.target.checked); setConfirming(false); }} /> Don’t send it out: I’ll add people myself</label>
+          {!boardId && <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={noSendBox} onChange={(e) => { setNoSend(e.target.checked); setConfirming(false); }} /> Don’t send it out: I’ll add people myself</label>}
           {!noSend && !requestId && !multi && <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={firstCome} onChange={(e) => setFirstCome(e.target.checked)} /> Urgent: let temps book themselves (first to accept gets it)</label>}
           {!noSend && !requestId && !multi && <span className="note">{firstCome ? 'Temps who accept are booked straight away.' : 'Temps who say yes show as Interested. You call them, then book them on and they get a text to confirm.'}</span>}
           {!noSend && reach}
@@ -97,7 +101,7 @@ export function ShiftForm({ prefill, requestId }: { prefill?: Prefill; requestId
         <div className="btnrow" style={{ alignItems: 'center' }}>
           {err && <p className="err">{err}</p>}
           {confirming && <button className="btn ghost" onClick={() => setConfirming(false)}>Back</button>}
-          <button className="btn blue" disabled={pending || (multi && !days.length)} onClick={send}>{pending ? (noSend ? 'Creating…' : 'Sending…') : noSend ? (multi ? `Create ${days.length}-day shift` : 'Create shift') : confirming ? `Confirm and text ${going} ${going === 1 ? 'person' : 'people'}` : multi ? `Send ${days.length}-day shift offer` : 'Send shift offer'}</button>
+          <button className="btn blue" disabled={pending || (multi && !days.length)} onClick={send}>{pending ? (noSend ? 'Creating…' : 'Sending…') : boardId ? (multi ? `Create ${days.length} shifts and add to board` : 'Create and add to board') : noSend ? (multi ? `Create ${days.length}-day shift` : 'Create shift') : confirming ? `Confirm and text ${going} ${going === 1 ? 'person' : 'people'}` : multi ? `Send ${days.length}-day shift offer` : 'Send shift offer'}</button>
         </div>
       </div>
       {!noSend && temps.length > 0 && (
