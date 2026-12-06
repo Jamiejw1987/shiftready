@@ -37,13 +37,13 @@ export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; 
   useEffect(() => {
     const t = setTimeout(async () => {
       if (!f.sitePostcode.trim()) { setTemps([]); return setReach(''); }
-      const r = await previewReach(f.sitePostcode, f.jobType, parseFloat(f.radius) || 0, requestId, multi ? undefined : { date: f.date, start: f.start, end: f.end }, { date: f.date, start: f.start });
+      const r = await previewReach(f.sitePostcode, f.jobType, parseFloat(f.radius) || 0, requestId, multi ? undefined : { date: f.date, start: f.start, end: f.end }, { date: f.date, start: f.start }, f.client);
       setTemps(r.ok ? r.temps : []);
-      setReach(r.ok ? `${r.count} active temp${r.count === 1 ? '' : 's'} cleared for ${f.jobType} within ${f.radius} miles${r.busy ? ` (${r.busy} left out: already have a shift that day)` : ''}` : r.error);
+      setReach(r.ok ? `${r.count} active temp${r.count === 1 ? '' : 's'} cleared for ${f.jobType} within ${f.radius} miles${r.busy ? ` (${r.busy} left out: already have a shift that day)` : ''}${r.otherSite ? `. ${r.otherSite} left out: they work at another ${f.client.trim()} site` : ''}` : r.error);
     }, 500);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [f.sitePostcode, f.jobType, f.radius, f.date, f.start, f.end, multi]);
+  }, [f.sitePostcode, f.client, f.jobType, f.radius, f.date, f.start, f.end, multi]);
 
   function send() {
     setErr('');

@@ -10,6 +10,7 @@ import { offerText, offerWa, promotedText, promotedWa, noShowText, replyAccepted
 import { displayMobile } from '@/lib/phone';
 import { shiftWhen, JOB_TYPES, PPE_OPTIONS, PASSED_OVER } from '@/lib/format';
 import { bookingsNear, clashes, overCap, capMessage, lastShifts } from '@/lib/clash';
+import { otherSiteRegulars } from '@/lib/homeSite';
 import { shiftType, type ShiftType } from '@/lib/shiftType';
 import { seriesWhen, dayLabel } from '@/lib/series';
 import { randomUUID } from 'crypto';
@@ -97,7 +98,7 @@ const without = <T extends { id: string }>(list: T[], exclude?: string[]) => {
 
 type Temp = { id: string; first_name: string; last_name: string | null; mobile: string; lat: number | null; lng: number | null; job_types: string[] };
 
-async function matchTemps(supabase: Awaited<ReturnType<typeof requireStaff>>['supabase'], point: { lat: number; lng: number }, jobType: string, radius: number, clientId: string | null = null) {
+async function matchTemps(supabase: Awaited<ReturnType<typeof requireStaff>>['supabase'], point: { lat: number; lng: number }, jobType: string, radius: number, clientId: string | null = null, site?: { client: string; postcode: string }) {
   const { data } = await supabase.from('temps').select('id,first_name,last_name,mobile,lat,lng,job_types').eq('status', 'active').contains('job_types', [jobType]);
   // Never offer a client's shift to someone that client asked not to have back.
   const blocked = await blockedFor(supabase, clientId);
@@ -105,6 +106,8 @@ async function matchTemps(supabase: Awaited<ReturnType<typeof requireStaff>>['su
   // Loaded separately so offers still go out before supabase/2026-11-16-ongoing-workers.sql is run.
   const { data: off } = await supabase.from('temps').select('id').eq('no_comms', true);
   const quiet = new Set((off ?? []).map((t) => t.id as string));
+  // Regulars at another site of the same client (e.g. DHL Birmingham people for a DHL Coventry shift) aren't sent it.
+  if (site) (await otherSiteRegulars(supabase, site.client, site.postcode, clientId)).forEach((id) => quiet.add(id));
   return ((data ?? []) as Temp[])
     .filter((t) => t.lat != null && t.lng != null && !blocked.has(t.id) && !quiet.has(t.id))
     .map((t) => ({ ...t, miles: milesBetween(point, { lat: t.lat!, lng: t.lng! }) }))
@@ -113,13 +116,17 @@ async function matchTemps(supabase: Awaited<ReturnType<typeof requireStaff>>['su
 }
 
 /** How many temps a shift would go to, before sending. */
-export async function previewReach(sitePostcode: string, jobType: string, radius: number, requestId?: string, when?: { date: string; start: string; end: string }, pattern?: { date: string; start: string }) {
+export async function previewReach(sitePostcode: string, jobType: string, radius: number, requestId?: string, when?: { date: string; start: string; end: string }, pattern?: { date: string; start: string }, client = '') {
   const { supabase } = await requireStaff();
   if (!looksLikePostcode(sitePostcode)) return { ok: false as const, error: 'Enter the site’s full postcode to see who it goes to.' };
   const point = await geocodePostcode(sitePostcode);
   if (!point) return { ok: false as const, error: 'Site postcode not found.' };
   const clientId = requestId ? (await supabase.from('client_requests').select('client_id').eq('id', requestId).maybeSingle()).data?.client_id ?? null : null;
   let list = await matchTemps(supabase, point, jobType, radius, clientId);
+  // Regulars at another site of this client are left out (counted so the office can see why).
+  const elsewhere = await otherSiteRegulars(supabase, client, sitePostcode, clientId);
+  const otherSite = list.filter((t) => elsewhere.has(t.id)).length;
+  list = list.filter((t) => !elsewhere.has(t.id));
   // Leave out anyone who already has a shift that day: they won't be sent it.
   let busy = 0;
   let s: { shift_date: string; start_time: string; end_time: string } | undefined;
@@ -132,7 +139,7 @@ export async function previewReach(sitePostcode: string, jobType: string, radius
   }
   // Days / afters / nights: so people on a different pattern can be unticked (several-day shifts too).
   if (!s && pattern && /^\d{4}-\d{2}-\d{2}$/.test(pattern.date) && /^\d{2}:\d{2}$/.test(pattern.start)) s = { shift_date: pattern.date, start_time: pattern.start, end_time: pattern.start };
-  return { ok: true as const, count: list.length, busy, temps: await withHistory(supabase, asRecipients(list), s) };
+  return { ok: true as const, count: list.length, busy, otherSite, temps: await withHistory(supabase, asRecipients(list), s) };
 }
 
 export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false; error: string } | never> {
@@ -195,7 +202,7 @@ export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false
     revalidatePath('/shifts');
     redirect(`/shifts/${shift.id}?manual=1`);
   }
-  const matched = without(await matchTemps(supabase, point, input.jobType, input.radius, shift.client_id ?? null), input.exclude);
+  const matched = without(await matchTemps(supabase, point, input.jobType, input.radius, shift.client_id ?? null, { client: shift.client, postcode: shift.site_postcode }), input.exclude);
   // Skip anyone who already has a shift that day (booked or provisionally accepted).
   const booked = await bookingsNear(supabase, matched.map((t) => t.id), shift.shift_date);
   // ...and anyone it would take over their weekly hours limit.
@@ -379,7 +386,7 @@ export async function removeFromShift(offerId: string) {
 async function newTempsFor(supabase: Awaited<ReturnType<typeof requireStaff>>['supabase'], shiftId: string, radius: number) {
   const { data: s } = await supabase.from('shifts').select('*').eq('id', shiftId).maybeSingle();
   if (!s || s.lat == null || s.lng == null) return { s: null, temps: [] as (Temp & { miles: number })[], busy: 0 };
-  const matched = await matchTemps(supabase, { lat: s.lat, lng: s.lng }, s.job_type, radius, s.client_id ?? null);
+  const matched = await matchTemps(supabase, { lat: s.lat, lng: s.lng }, s.job_type, radius, s.client_id ?? null, { client: s.client, postcode: s.site_postcode });
   const { data: already } = await supabase.from('offers').select('temp_id').eq('shift_id', shiftId);
   const sent = new Set((already ?? []).map((o) => o.temp_id));
   const fresh = matched.filter((t) => !sent.has(t.id));
@@ -618,7 +625,7 @@ async function createSeries(supabase: Db, profile: Me, input: ShiftInput, dates:
     revalidatePath('/shifts');
     redirect(`/shifts/series/${seriesId}?manual=1`);
   }
-  const temps = without(await matchTemps(supabase, point, input.jobType, input.radius), input.exclude);
+  const temps = without(await matchTemps(supabase, point, input.jobType, input.radius, null, { client: base.client, postcode: pc }), input.exclude);
   const res = await offerSeries(supabase, profile, days, temps);
   await audit(supabase, profile.id, 'shift.sent', `Sent ${base.client} weekly shift (${seriesWhen(days)}, ${base.heads} a day) to ${res.sent} temps${res.failed ? `, ${res.failed} texts failed` : ''}`);
   revalidatePath('/shifts');
@@ -633,7 +640,7 @@ export async function seriesSendMore(seriesId: string, radius: number, exclude: 
   const { data: all } = await supabase.from('shifts').select('*').eq('series_id', seriesId).order('shift_date');
   const days = (all ?? []).filter((d) => d.status !== 'cancelled' && d.shift_date >= today);
   if (!days.length) return { ok: false, error: 'No upcoming days left on this shift.' };
-  const matched = await matchTemps(supabase, { lat: days[0].lat, lng: days[0].lng }, days[0].job_type, radius);
+  const matched = await matchTemps(supabase, { lat: days[0].lat, lng: days[0].lng }, days[0].job_type, radius, days[0].client_id ?? null, { client: days[0].client, postcode: days[0].site_postcode });
   const { data: already } = await supabase.from('offers').select('temp_id').in('shift_id', (all ?? []).map((d) => d.id));
   const had = new Set((already ?? []).map((o) => o.temp_id));
   const all2 = matched.filter((t) => !had.has(t.id));
@@ -651,7 +658,7 @@ export async function seriesPreviewMore(seriesId: string, radius: number) {
   const { supabase } = await requireStaff();
   const { data: all } = await supabase.from('shifts').select('*').eq('series_id', seriesId);
   if (!all?.length || !(radius > 0)) return [] as Recipient[];
-  const matched = await matchTemps(supabase, { lat: all[0].lat, lng: all[0].lng }, all[0].job_type, radius);
+  const matched = await matchTemps(supabase, { lat: all[0].lat, lng: all[0].lng }, all[0].job_type, radius, all[0].client_id ?? null, { client: all[0].client, postcode: all[0].site_postcode });
   const { data: already } = await supabase.from('offers').select('temp_id').in('shift_id', all.map((d) => d.id));
   const had = new Set((already ?? []).map((o) => o.temp_id));
   const first = [...all].sort((a, b) => a.shift_date.localeCompare(b.shift_date))[0];
