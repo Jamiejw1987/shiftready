@@ -36,7 +36,9 @@ export default async function HoursPage({ searchParams }: { searchParams: { w?: 
 
   // ---- to check ----
   const flagged = recent.filter((r) => r.flag && !r.flagCleared);
-  const missed = recent.filter((r) => !r.outAt && Date.parse(r.shiftEnd) + 36e5 < Date.now());
+  // Only clock-ins made by QR, text or a mate's phone (or approved by the office). Older site-tablet sign-ins without a
+  // sign-out are on their sign-in sheets already and aren't chased here.
+  const missed = recent.filter((r) => r.inVia && !r.outAt && Date.parse(r.shiftEnd) + 36e5 < Date.now());
   const pending = (pend ?? []) as unknown as Pending[];
   const poolIds = [...new Set(pending.map((p) => p.pool_id).filter(Boolean))] as string[];
   const shiftOpts = new Map<string, { id: string; label: string }[]>();
