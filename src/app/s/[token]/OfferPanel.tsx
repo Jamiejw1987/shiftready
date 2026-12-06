@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { respond, confirmBooking } from './actions';
 import { ShareJob } from '@/components/ShareJob';
+import { AcceptPromises } from '@/components/AcceptPromises';
 
 type Props = {
   token: string; firstName: string; tempActive: boolean; onHold?: boolean; bankUrl: string | null; offerStatus: string; standbyPos: number;
@@ -31,7 +32,11 @@ export function OfferPanel(p: Props) {
   const [ticked, setTicked] = useState<boolean[]>(p.shift.ppe.map(() => false));
   const [declining, setDeclining] = useState(false);
   const [err, setErr] = useState('');
+  // Before accepting: a pop-up to confirm they can get there, have boots and hi-vis, and understand the no-show rule.
+  const [asking, setAsking] = useState(false);
+  const [promised, setPromised] = useState([false, false, false]);
   const s = p.shift;
+  const postcode = s.site.split(',').pop()?.trim() ?? '';
 
   function act(action: Parameters<typeof respond>[1], reason?: string) {
     setErr('');
@@ -127,9 +132,26 @@ export function OfferPanel(p: Props) {
             {err && <p className="err">{err}</p>}
             <div className="actions">
               <button className="btn ghost" disabled={pending} onClick={() => setDeclining(true)}>Decline</button>
-              <button className="btn blue" disabled={pending} onClick={() => act('accept')}>{pending ? 'Sending…' : p.interestOnly ? 'I can do this shift' : 'Accept shift'}</button>
+              <button className="btn blue" disabled={pending} onClick={() => {
+                setErr('');
+                if (ticked.some((t) => !t)) return setErr(`Tick each item above to confirm, then ${p.interestOnly ? 'reply' : 'accept'}.`);
+                setPromised([false, false, false]); setAsking(true);
+              }}>{pending ? 'Sending…' : p.interestOnly ? 'I can do this shift' : 'Accept shift'}</button>
             </div>
           </>
+        )}
+        {asking && (
+          <div role="dialog" aria-modal="true" aria-labelledby="promiseTitle" onClick={(e) => { if (e.target === e.currentTarget) setAsking(false); }}
+            style={{ position: 'fixed', inset: 0, zIndex: 50, background: 'rgba(11,13,16,.55)', display: 'flex', alignItems: 'flex-end', justifyContent: 'center', padding: 12 }}>
+            <div style={{ width: '100%', maxWidth: 480, background: '#fff', borderRadius: 20, padding: '20px 18px', display: 'flex', flexDirection: 'column', gap: 14, maxHeight: '90dvh', overflow: 'auto' }}>
+              <h2 id="promiseTitle" style={{ margin: 0, fontSize: 21 }}>Before you {p.interestOnly ? 'reply' : 'accept'}</h2>
+              <p style={{ margin: 0, color: 'var(--muted)' }}>{s.client}, {s.when}. Please tick to confirm:</p>
+              <AcceptPromises postcode={postcode} ticked={promised} onChange={setPromised} />
+              <button className="btn blue" disabled={pending || promised.some((t) => !t)} onClick={() => { setAsking(false); act('accept'); }}>
+                {promised.some((t) => !t) ? 'Tick all three to continue' : p.interestOnly ? 'Confirm, I can do this shift' : 'Confirm and accept'}</button>
+              <button className="btn ghost" disabled={pending} onClick={() => setAsking(false)}>Go back</button>
+            </div>
+          </div>
         )}
       </div>
     </div>

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useTransition } from 'react';
+import { AcceptPromises } from '@/components/AcceptPromises';
 import { useRouter } from 'next/navigation';
 import { setAvailability, confirmBooking } from './actions';
 
@@ -17,6 +18,8 @@ export function SeriesPanel(p: Props) {
   const [pick, setPick] = useState<Set<string>>(new Set(p.days.filter((d) => d.booked || d.available).map((d) => d.offerId)));
   const [ticked, setTicked] = useState<boolean[]>(p.shift.ppe.map(() => answered));
   const [err, setErr] = useState('');
+  // Can get to the postcode, has boots and hi-vis, understands the no-show rule (already done if they've answered before).
+  const [promised, setPromised] = useState([answered, answered, answered]);
   const [saved, setSaved] = useState('');
   const s = p.shift;
   const open = p.days.filter((d) => !d.closed && !d.booked);
@@ -83,12 +86,14 @@ export function SeriesPanel(p: Props) {
                 ))}
               </>
             )}
+            <h3 style={{ marginTop: 8 }}>Before you send your days</h3>
+            <AcceptPromises postcode={s.site.split(',').pop()?.trim() ?? ''} ticked={promised} onChange={setPromised} />
             <p className="note" style={{ margin: 0 }}>This tells us when you’re free. You’re not booked until we confirm by text.</p>
             {err && <p className="err">{err}</p>}
             {saved && <p className="okmsg">{saved}</p>}
             <div className="actions">
               <button className="btn ghost" disabled={pending} onClick={() => save('none')}>I can’t do any</button>
-              <button className="btn blue" disabled={pending || !pick.size} onClick={() => save()}>{pending ? 'Sending…' : answered ? 'Update my days' : 'Send my days'}</button>
+              <button className="btn blue" disabled={pending || !pick.size || promised.some((t) => !t)} onClick={() => save()}>{pending ? 'Sending…' : promised.some((t) => !t) ? 'Tick all three above' : answered ? 'Update my days' : 'Send my days'}</button>
             </div>
           </div>
         )}

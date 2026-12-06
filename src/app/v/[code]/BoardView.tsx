@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/Logo';
 import { pickShift, cancelPick, findMe } from './actions';
+import { AcceptPromises } from '@/components/AcceptPromises';
 import css from './BoardView.module.css';
 
 export type CardShift = {
@@ -30,6 +31,8 @@ export function BoardView(p: {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [open, setOpen] = useState<CardShift | null>(null);
+  // Can get to the postcode, has boots and hi-vis, understands the no-show rule: all ticked before picking.
+  const [promised, setPromised] = useState([false, false, false]);
   const [err, setErr] = useState('');
   const [msg, setMsg] = useState('');
   const [mobile, setMobile] = useState('');
@@ -61,12 +64,12 @@ export function BoardView(p: {
   const days = [...new Set(p.shifts.map((s) => s.date))];
 
   function choose(s: CardShift) {
-    setErr(''); setMsg('');
+    setErr(''); setMsg(''); setPromised([false, false, false]);
     if (!p.personal) { setNeedMobile(true); setOpen(s); return; }
     setOpen(s);
   }
   function confirm() {
-    if (!open) return;
+    if (!open || promised.some((t) => !t)) return;
     const s = open;
     start(async () => {
       const r = await pickShift(p.code, s.id);
@@ -182,8 +185,9 @@ export function BoardView(p: {
                 {open.ppe.length > 0 && <span className={css.recapPlace}>You’ll need: {open.ppe.join(', ').toLowerCase()}</span>}
               </div>
               {p.fullName && <p className={css.note}>Picking as <b>{p.fullName}</b></p>}
-              <p className={css.note}>You’re not booked yet. We’ll ring you to confirm.</p>
-              <button className={css.want} disabled={pending} onClick={confirm}>{pending ? 'Saving…' : 'Yes, I’m interested'}</button>
+              <p className={css.note}>You’re not booked yet. We’ll ring you to confirm. Before you pick it, please tick to confirm:</p>
+              <AcceptPromises postcode={open.postcode} ticked={promised} onChange={setPromised} />
+              <button className={css.want} disabled={pending || promised.some((t) => !t)} onClick={confirm}>{pending ? 'Saving…' : promised.some((t) => !t) ? 'Tick all three to continue' : 'Yes, I’m interested'}</button>
               <button className={css.back} disabled={pending} onClick={() => setOpen(null)}>Go back</button>
             </>}
           </div>
