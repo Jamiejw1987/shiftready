@@ -6,6 +6,10 @@ import { ampm, clock, shiftTimes, poolForShift, emailList, PRE_ALERT_MINS } from
 import { SendSigninButton, EditEntry, SheetToggle, OffSheetButton } from '../SigninControls';
 import { AutoRefresh } from '../../shifts/[id]/BoardActions';
 import { AddToShift } from '../../shifts/[id]/AddToShift';
+import { ClockPanel } from '../../pools/[id]/ClockPanel';
+import { EmailTimesheet } from '../../hours/HoursControls';
+import { qrSvg, clockUrl } from '@/lib/clockPoster';
+import { mondayOf, weekLabel } from '@/lib/poolWeek';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sign-in sheet | ShiftReady' };
@@ -42,6 +46,11 @@ export default async function SheetPage({ params }: { params: { shiftId: string 
   const ins = people.filter((p) => p.e?.in_at).length, outs = people.filter((p) => p.e?.out_at).length;
   const contacts = emailList(pool?.signin_emails).join(', ');
   const cancelled = s.status === 'cancelled';
+  // The site's QR poster and weekly timesheet, so both can be done from here (skipped quietly before the QR SQL is run).
+  const { data: ck, error: ckErr } = pool ? await supabase.from('pools').select('clock_code,clock_label,clock_radius_m').eq('id', pool.id).maybeSingle() : { data: null, error: null };
+  const clockSvg = ck?.clock_code ? await qrSvg(ck.clock_code) : null;
+  const week = mondayOf(s.shift_date);
+  const siteLabel = pool?.signin_name || `${s.client} ${s.site}`;
 
   return (
     <>
@@ -105,6 +114,26 @@ export default async function SheetPage({ params }: { params: { shiftId: string 
           </details>
         )}
       </section>
+
+      <section className="panel">
+        <h2 style={{ marginTop: 0 }}>Weekly timesheet <span className="note">w/c {weekLabel(week)}</span></h2>
+        {pool ? <>
+          <p className="note" style={{ marginTop: 0 }}>The standard Staff Selection UK timesheet for {siteLabel}: everyone’s times and hours at this site, Monday to Sunday this week.</p>
+          <div className="btnrow">
+            <a className="btn blue" href={`/api/hours/timesheet?site=${pool.id}&w=${week}`} target="_blank" rel="noreferrer">Download timesheet (PDF)</a>
+            <a className="btn ghost" href={`/api/hours/timesheet?site=${pool.id}&w=${week}&f=xlsx`}>Download timesheet (Excel)</a>
+            <EmailTimesheet siteId={pool.id} week={week} emails={pool.signin_emails ?? ''} />
+            <Link className="btn ghost small" href={`/hours/${pool.id}?w=${week}`}>Hours for this site</Link>
+          </div>
+        </> : <p className="note">This shift isn’t linked to a site pool yet, so there’s no weekly timesheet or QR code for it.</p>}
+      </section>
+
+      {pool && <section className="panel">
+        {ckErr
+          ? <p className="note">Run <b>supabase/2026-12-03c-qr-clock.sql</b> in Supabase to switch on QR clock-in for this site.</p>
+          : <ClockPanel poolId={pool.id} on={!!ck?.clock_code} svg={clockSvg} label={ck?.clock_label ?? ''} defaultLabel={siteLabel}
+              radius={ck?.clock_radius_m ?? 300} emails={pool.signin_emails ?? ''} url={ck?.clock_code ? clockUrl(ck.clock_code) : null} />}
+      </section>}
     </>
   );
 }
