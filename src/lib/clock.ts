@@ -119,7 +119,7 @@ const timeNow = (d = new Date()) => d.toLocaleTimeString('en-GB', { hour: '2-dig
  * Clocks a worker in (or out, if they're already in) at a site.
  * `via`: qr (their own phone), mate (on someone else's phone), text (texted IN/OUT).
  */
-export async function clock(db: SupabaseClient, p: { site: ClockSite; temp: Who; via: 'qr' | 'mate' | 'text'; photo?: string | null; fix?: Fix; by?: Who | null; want?: 'in' | 'out' }): Promise<ClockResult> {
+export async function clock(db: SupabaseClient, p: { site: ClockSite; temp: Who; via: 'qr' | 'mate' | 'text'; photo?: string | null; sig?: string | null; fix?: Fix; by?: Who | null; want?: 'in' | 'out' }): Promise<ClockResult> {
   const { site, temp } = p;
   if (temp.status !== 'active' && temp.status !== 'hold') return { ok: false, error: 'Your profile isn’t active. Please speak to the office.' };
   const shifts = await siteShifts(db, site);
@@ -160,8 +160,8 @@ export async function clock(db: SupabaseClient, p: { site: ClockSite; temp: Who;
   const flag = [e?.flag, ...flags.map((f) => `${f} (${kind})`)].filter(Boolean).join('; ') || null;
   const ts = now.toISOString();
   const patch = kind === 'in'
-    ? { in_at: ts, in_via: p.via, in_photo: p.photo ?? null, in_dist_m: dist }
-    : { out_at: ts, out_via: p.via, out_photo: p.photo ?? null, out_dist_m: dist };
+    ? { in_at: ts, in_via: p.via, in_photo: p.photo ?? null, in_dist_m: dist, ...(p.sig ? { in_sig: p.sig } : {}) }
+    : { out_at: ts, out_via: p.via, out_photo: p.photo ?? null, out_dist_m: dist, ...(p.sig ? { out_sig: p.sig } : {}) };
   const extra = { ...(flags.length ? { flag, flag_cleared_at: null } : {}), ...(note ? { flag_note: [e?.flag_note, note].filter(Boolean).join('; ') } : {}), updated_at: ts };
   const { error } = e
     ? await db.from('signin_entries').update({ ...patch, ...extra }).eq('id', e.id)

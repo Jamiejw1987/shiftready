@@ -2,6 +2,7 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { Logo } from '@/components/Logo';
+import { FullscreenSign } from '@/components/FullscreenSign';
 import { clockMe, clockOther } from './actions';
 import css from './clock.module.css';
 
@@ -41,6 +42,9 @@ export function ClockView(p: { code: string; site?: string; first?: string; full
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [step, setStep] = useState('');
   const [other, setOther] = useState('');
+  // Signatures for the sign-in sheet: their own, and one for "clock in someone else".
+  const [sig, setSig] = useState<string | null>(null);
+  const [otherSig, setOtherSig] = useState<string | null>(null);
   const mine = useRef<HTMLInputElement>(null);
   const theirs = useRef<HTMLInputElement>(null);
 
@@ -54,9 +58,10 @@ export function ClockView(p: { code: string; site?: string; first?: string; full
         setStep('Checking your location…');
         const fix = await locate();
         setStep('Saving…');
-        const r = forId ? await clockOther(p.code, forId, photo, fix) : await clockMe(p.code, photo, fix);
+        const r = forId ? await clockOther(p.code, forId, photo, fix, otherSig) : await clockMe(p.code, photo, fix, sig);
         setMsg(r.ok ? { ok: true, text: r.message } : { ok: false, text: r.error });
-        if (r.ok && forId) setOther('');
+        if (r.ok && forId) { setOther(''); setOtherSig(null); }
+        if (r.ok && !forId) setSig(null);
       } catch {
         setMsg({ ok: false, text: 'That photo didn’t work. Please try again.' });
       }
@@ -95,8 +100,11 @@ export function ClockView(p: { code: string; site?: string; first?: string; full
 
         {(s.kind === 'notbooked' || (s.kind === 'booked' && s.stage !== 'done')) && <>
           <input ref={mine} type="file" accept="image/*" capture="user" hidden onChange={(e) => { go(e.target.files?.[0], null); e.target.value = ''; }} />
-          <button className={css.big} disabled={pending} onClick={() => mine.current?.click()}>{pending && !other ? step || 'Saving…' : `${label}: take a selfie`}</button>
-          <p className={css.small} style={{ textAlign: 'center' }}>We take a quick selfie and check you’re on site. Allow location if your phone asks.{p.fullName ? ` Clocking ${s.kind === 'booked' && s.stage === 'out' ? 'out' : 'in'} as ${p.fullName}.` : ''}</p>
+          <span className={css.small}>1. Sign for the sign-in sheet</span>
+          <FullscreenSign onChange={setSig} value={sig} title={`${p.fullName ?? 'Sign'}: sign to ${label.toLowerCase()}`} resetKey={label} />
+          <span className={css.small}>2. Take a selfie</span>
+          <button className={css.big} disabled={pending || !sig} onClick={() => mine.current?.click()}>{pending && !other ? step || 'Saving…' : !sig ? 'Sign above first' : `${label}: take a selfie`}</button>
+          <p className={css.small} style={{ textAlign: 'center' }}>Your signature goes on the sign-in sheet. We take a quick selfie and check you’re on site. Allow location if your phone asks.{p.fullName ? ` Clocking ${s.kind === 'booked' && s.stage === 'out' ? 'out' : 'in'} as ${p.fullName}.` : ''}</p>
         </>}
 
         {p.others && p.others.length > 0 && <details className={css.card}>
@@ -107,7 +115,8 @@ export function ClockView(p: { code: string; site?: string; first?: string; full
             {p.others.map((o) => <option key={o.id} value={o.id}>{o.label}{o.inNow ? ' (clock out)' : ''}</option>)}
           </select>
           <input ref={theirs} type="file" accept="image/*" capture="user" hidden onChange={(e) => { go(e.target.files?.[0], other); e.target.value = ''; }} />
-          <button className={css.second} disabled={pending || !other} onClick={() => theirs.current?.click()}>{pending && other ? step || 'Saving…' : 'Take a selfie of them'}</button>
+          {other && <FullscreenSign onChange={setOtherSig} value={otherSig} title={`${p.others.find((o) => o.id === other)?.label ?? 'They'}: sign here`} resetKey={other} />}
+          <button className={css.second} disabled={pending || !other || !otherSig} onClick={() => theirs.current?.click()}>{pending && other ? step || 'Saving…' : other && !otherSig ? 'They sign above first' : 'Take a selfie of them'}</button>
           <p className={css.small}>Their selfie is checked by the office. It shows as done on your phone.</p>
         </details>}
       </div>
