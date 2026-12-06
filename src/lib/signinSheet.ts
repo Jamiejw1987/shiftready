@@ -178,7 +178,10 @@ export async function sheetPdf(d: SheetData): Promise<Uint8Array> {
     p.drawRectangle({ x, y, width: w, height: h, borderColor: line, borderWidth: 0.6, color: fill });
 
   const perPage = Math.floor((H - M * 2 - 120 - headH) / rowH);
-  const pages = Math.max(1, Math.ceil(d.rows.length / perPage));
+  // Everyone on the sheet, then 5 blank rows for anyone who turns up and is kept that we didn't know about.
+  const BLANKS = 5;
+  const all: (SheetRow | null)[] = [...d.rows, ...Array<null>(BLANKS).fill(null)];
+  const pages = Math.max(1, Math.ceil(all.length / perPage));
   for (let pg = 0; pg < pages; pg++) {
     const p = pdf.addPage([W, H]);
     let y = H - M;
@@ -209,9 +212,16 @@ export async function sheetPdf(d: SheetData): Promise<Uint8Array> {
     }
     y -= headH;
     // Rows.
-    const slice = d.rows.slice(pg * perPage, (pg + 1) * perPage);
+    const slice = all.slice(pg * perPage, (pg + 1) * perPage);
     for (let i = 0; i < slice.length; i++) {
       const r = slice[i], n = pg * perPage + i + 1;
+      if (!r) {
+        x = x0;
+        for (let c = 0; c < COLS.length; c++) { cell(p, x, y - rowH, COLS[c].w, rowH, c === 5 ? yellow : undefined); x += COLS[c].w; }
+        p.drawText(String(n), { x: x0 + (COLS[0].w - font.widthOfTextAtSize(String(n), 8)) / 2, y: y - rowH / 2 - 3, size: 8, font });
+        y -= rowH;
+        continue;
+      }
       const star = r.edited ? '*' : '';
       const vals = [String(n), r.name, String(r.weeks), '', '', r.workArea, d.shiftLabel.replace(/:00/g, '').replace(' - ', '-'), r.travel, r.vehicle, '', r.inAt ? clock(r.inAt) + star : '', '', r.outAt ? clock(r.outAt) + star : '', r.breakMins != null ? `${r.breakMins}m${star}` : ''];
       x = x0;
@@ -231,7 +241,6 @@ export async function sheetPdf(d: SheetData): Promise<Uint8Array> {
       }
       y -= rowH;
     }
-    if (!slice.length) p.drawText('Nobody is booked on this shift yet.', { x: x0 + 4, y: y - 18, size: 10, font });
     p.drawText(`Filled in by ShiftReady (Staff Selection UK). Signatures and times recorded on site at sign in and sign out.${d.rows.some((r) => r.edited) ? ' * Time or break corrected by Staff Selection UK.' : ''}`, { x: x0, y: M - 8 + 4, size: 7, font, color: line });
   }
   return pdf.save();
