@@ -1,6 +1,6 @@
 import 'server-only';
 import QRCode from 'qrcode';
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { appUrl } from './texts';
 import { displayMobile } from './phone';
 
@@ -13,7 +13,7 @@ const BLACK = rgb(0.043, 0.051, 0.063), BLUE = rgb(0.322, 0.439, 1), GREY = rgb(
  * A4 poster for a site: Staff Selection UK logo, the QR code, and the site's name underneath.
  * Made to be emailed to the client, printed, laminated and put up.
  */
-export async function posterPdf(p: { code: string; label: string }): Promise<Uint8Array> {
+export async function posterPdf(p: { code: string; label: string; sample?: boolean }): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Staff Selection UK clock-in - ${p.label}`);
   const page = doc.addPage([595.28, 841.89]);
@@ -55,6 +55,11 @@ export async function posterPdf(p: { code: string; label: string }): Promise<Uin
   const num = process.env.TWILIO_FROM_NUMBER ? displayMobile(process.env.TWILIO_FROM_NUMBER) : '';
   centre(num ? `No smartphone? Text IN to ${num} when you arrive, and OUT when you leave.` : 'No smartphone? Text IN to our ShiftReady number when you arrive, and OUT when you leave.', 70, 12, reg, GREY);
   centre('Working for a different agency? Please speak to your own agency.', 50, 12, reg, GREY);
+  // Preview before the site's code exists: a sample QR that goes nowhere, clearly marked so it's never put up.
+  if (p.sample) {
+    const t = 'PREVIEW - NOT ACTIVE', size = 52, w = bold.widthOfTextAtSize(t, size);
+    page.drawText(t, { x: width / 2 - (w / 2) * Math.cos(Math.PI / 5) + 10, y: height / 2 - (w / 2) * Math.sin(Math.PI / 5), size, font: bold, color: rgb(0.85, 0.15, 0.15), opacity: 0.35, rotate: degrees(36) });
+  }
   return doc.save();
 }
 

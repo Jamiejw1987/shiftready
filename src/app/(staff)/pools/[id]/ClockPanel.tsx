@@ -9,6 +9,7 @@ export function ClockPanel({ poolId, on, svg, label, defaultLabel, radius, email
   const [pending, start] = useTransition();
   const [f, setF] = useState({ label: label || defaultLabel, radius: String(radius), to: emails });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const previewHref = `/api/clock/${poolId}/poster?preview=1&label=${encodeURIComponent(f.label)}`;
   const [confirm, setConfirm] = useState<'' | 'new' | 'off'>('');
   const run = (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) => start(async () => {
     const r = await fn(); setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! }); setConfirm(''); router.refresh();
@@ -24,12 +25,13 @@ export function ClockPanel({ poolId, on, svg, label, defaultLabel, radius, email
         <div className="f w2"><label className="l" htmlFor="cLabel">Site name on the poster</label><input id="cLabel" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} placeholder={defaultLabel} /></div>
         {on && <div className="f"><label className="l" htmlFor="cRad">Counts as on site within (metres)</label><input id="cRad" type="number" min={50} max={5000} step={50} value={f.radius} onChange={(e) => setF({ ...f, radius: e.target.value })} /></div>}
       </div>
-      {!on && <div className="btnrow"><button className="btn blue" disabled={pending} onClick={() => run(() => makeClockCode(poolId, f.label))}>{pending ? 'Making…' : 'Turn on QR clock-in and make the poster'}</button></div>}
+      {!on && <div className="btnrow"><a className="btn ghost" href={previewHref} target="_blank" rel="noreferrer">Preview poster</a><button className="btn blue" disabled={pending} onClick={() => run(() => makeClockCode(poolId, f.label))}>{pending ? 'Making…' : 'Turn on QR clock-in and make the poster'}</button></div>}
       {on && <>
         <div className="btnrow" style={{ alignItems: 'flex-start', gap: 18 }}>
           {svg && <div style={{ width: 150, height: 150, background: '#fff', border: '1px solid var(--line)', borderRadius: 12, padding: 6 }} dangerouslySetInnerHTML={{ __html: svg }} aria-label="QR code" role="img" />}
           <div style={{ display: 'grid', gap: 8, flex: '1 1 260px' }}>
             <div className="btnrow">
+              <a className="btn ghost" href={previewHref} target="_blank" rel="noreferrer">Preview poster</a>
               <a className="btn ghost" href={`/api/clock/${poolId}/poster`} target="_blank" rel="noreferrer">Download poster (PDF)</a>
               <button className="btn ghost" disabled={pending} onClick={() => run(() => saveClockSettings(poolId, f.label, Number(f.radius)))}>Save</button>
             </div>
