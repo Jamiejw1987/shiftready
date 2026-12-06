@@ -464,7 +464,7 @@ export async function addToShift(shiftId: string, tempId: string, mode: BookMode
   const addPlace = (count ?? 0) >= s.heads;
   if (addPlace && !extra) return { ok: false, error: 'This shift is already full. Take someone off first, or increase the heads.' };
   const clash = (await bookingsNear(supabase, [t.id], s.shift_date)).get(t.id)?.find((b) => b.id !== s.id && clashes(b, s));
-  if (clash) return { ok: false, error: `${t.first_name} already has a shift that day (${clash.client}). One shift a day.` };
+  if (clash) return { ok: false, error: `${t.first_name} already has a shift that clashes: ${clash.client}, ${dayLabel(clash.shift_date)} ${clash.start_time.slice(0, 5)}–${clash.end_time.slice(0, 5)} (booked or provisionally accepted). Take them off that one first, or check its date.` };
   const cap = (await overCap(supabase, [t.id], s)).get(t.id);
   if (cap) return { ok: false, error: `${capMessage(t.first_name, cap)} They can’t be booked on.` };
   if ((await blockedFor(supabase, s.client_id ?? null)).has(t.id)) return { ok: false, error: `${s.client} asked for ${t.first_name} not to return, so they can’t be booked on. An admin can lift this on the client’s page.` };
