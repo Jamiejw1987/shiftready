@@ -442,7 +442,10 @@ export async function findTempsForShift(shiftId: string, q: string) {
     stars: scores.get(t.id)?.overall ?? null,
     id: t.id, name: `${t.first_name} ${t.last_name}`, mobile: displayMobile(t.mobile), postcode: t.postcode, status: t.status,
     onShift: (mine ?? []).some((o) => o.temp_id === t.id && o.status === 'accepted'),
-    clash: s ? (booked.get(t.id) ?? []).some((b: { id: string }) => b.id !== s.id && clashes(b as never, s)) : false,
+    clash: (() => {
+      const b = s ? (booked.get(t.id) ?? []).find((x: { id: string }) => x.id !== s.id && clashes(x as never, s)) as { client: string; shift_date: string; start_time: string; end_time: string } | undefined : undefined;
+      return b ? `${b.client}, ${dayLabel(b.shift_date)} ${b.start_time.slice(0, 5)}–${b.end_time.slice(0, 5)}` : '';
+    })(),
     overHours: capped.has(t.id) ? capMessage(t.first_name, capped.get(t.id)!) : '',
   }));
 }

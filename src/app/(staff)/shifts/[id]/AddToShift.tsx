@@ -29,7 +29,7 @@ export function AddToShift({ id, full = false, lastMinute = false }: { id: strin
       {hits.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
           {hits.map((h) => {
-            const block = h.onShift ? 'Already booked on' : h.blocked ? 'Client asked not to have them back' : h.clash ? 'Has a shift that day' : h.overHours ? 'Over weekly hours limit' : h.status !== 'active' ? (h.status === 'hold' ? 'On hold' : 'Not opted in') : '';
+            const block = h.onShift ? 'Already booked on' : h.blocked ? 'Client asked not to have them back' : h.clash ? `Has a shift that day: ${h.clash}` : h.overHours ? 'Over weekly hours limit' : h.status !== 'active' ? (h.status === 'hold' ? 'On hold' : 'Not opted in') : '';
             return (
               <div key={h.id} className="slot" style={{ marginTop: 0 }}>
                 <span><TempLink id={h.id} newTab><b>{h.name}</b></TempLink> <span className="note">{h.mobile}{h.postcode ? ` · ${h.postcode}` : ''}</span>{h.clientStars != null && <> <span className="pill blue">★ {h.clientStars.toFixed(1)} here</span></>}{h.stars != null && <> <span className="pill mute">★ {h.stars.toFixed(1)}</span></>}</span>
