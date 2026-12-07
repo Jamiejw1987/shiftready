@@ -266,7 +266,20 @@ export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false
 export async function noShow(offerId: string) {
   const { supabase, profile } = await requireStaff();
   const { data: o } = await supabase.from('offers').select('id,shift_id,temp_id,awaiting_confirm,temps(first_name,last_name,mobile,status),shifts(client,shift_date,start_time,end_time)').eq('id', offerId).single();
-  const { data: promotedId, error } = await supabase.rpc('mark_no_show', { p_offer_id: offerId });
+  // More booked than the client asked for: an extra covers this place, so nobody on standby is promoted.
+  const [{ count: bookedNow }, { data: sh0 }] = await Promise.all([
+    supabase.from('offers').select('id', { count: 'exact', head: true }).eq('shift_id', o?.shift_id ?? '').eq('status', 'accepted'),
+    supabase.from('shifts').select('heads').eq('id', o?.shift_id ?? '').maybeSingle(),
+  ]);
+  const coveredByExtra = !!sh0 && (bookedNow ?? 0) > sh0.heads;
+  let promotedId: string | null = null, error: unknown = null;
+  if (coveredByExtra) {
+    const r = await createAdminClient().from('offers').update({ status: 'noshow' }).eq('id', offerId).eq('status', 'accepted');
+    error = r.error;
+  } else {
+    const r = await supabase.rpc('mark_no_show', { p_offer_id: offerId });
+    promotedId = r.data as string | null; error = r.error;
+  }
   if (error || !o) return { ok: false, error: 'Couldn’t mark this no-show. Refresh and try again.' };
   const t = o.temps as unknown as { first_name: string; last_name: string; mobile: string; status: string };
   const sh = o.shifts as unknown as { client: string; shift_date: string; start_time: string; end_time: string };
@@ -285,7 +298,8 @@ export async function noShow(offerId: string) {
       await sendToTemp({ db: supabase, temp: { id: p.temp_id, mobile: pt.mobile }, kind: 'promoted', offerId: promotedId, sentBy: profile.id, body: promotedText(info), wa: { template: 'promoted', vars: promotedWa(info) } });
       detail += `. ${pt.first_name} ${pt.last_name} promoted from standby and texted`;
     }
-  } else detail += '. Nobody on standby, slot reopened';
+  } else if (coveredByExtra) detail += '. An extra covers their place';
+  else detail += '. Nobody on standby, slot reopened';
   await audit(supabase, profile.id, 'shift.noshow', detail);
   await afterBookingChange(supabase, o.shift_id, o.awaiting_confirm ? undefined : { first: t.first_name, last: t.last_name });
   revalidatePath(`/shifts/${o.shift_id}`);
@@ -502,7 +516,8 @@ export async function addToShift(shiftId: string, tempId: string, mode: BookMode
   if (s.status === 'cancelled') return { ok: false, error: 'This shift is cancelled.' };
   if (t.status !== 'active') return { ok: false, error: `${t.first_name} isn’t active (${t.status === 'hold' ? 'on hold' : 'hasn’t opted in yet'}), so can’t be booked.` };
   const { count } = await supabase.from('offers').select('id', { count: 'exact', head: true }).eq('shift_id', s.id).eq('status', 'accepted');
-  // Last-minute extra: a full shift gets one more place rather than refusing.
+  // Extra: booked on top of what the client asked for (cover for no-shows). Heads stay as the client's number, so
+  // reports show "20 needed, 20 filled + 2 extras"; if someone no-shows, an extra simply covers their place.
   const addPlace = (count ?? 0) >= s.heads;
   if (addPlace && !extra) return { ok: false, error: 'This shift is already full. Take someone off first, or increase the heads.' };
   const clash = (await bookingsNear(supabase, [t.id], s.shift_date)).get(t.id)?.find((b) => b.id !== s.id && clashes(b, s));
@@ -515,15 +530,16 @@ export async function addToShift(shiftId: string, tempId: string, mode: BookMode
     .upsert({ shift_id: s.id, temp_id: t.id, status: 'accepted', responded_at: now, standby_at: null, decline_reason: null, awaiting_confirm: mode === 'ask', confirm_asked_at: mode === 'ask' ? now : null }, { onConflict: 'shift_id,temp_id' })
     .select('id,token').single();
   if (error || !o) return { ok: false, error: 'Couldn’t book them on. Try again.' };
-  if (addPlace) { s.heads = (count ?? 0) + 1; await supabase.from('shifts').update({ heads: s.heads, status: 'filled' }).eq('id', s.id); }
+  if (addPlace) await supabase.from('shifts').update({ status: 'filled' }).eq('id', s.id);
   else if ((count ?? 0) + 1 >= s.heads) await supabase.from('shifts').update({ status: 'filled' }).eq('id', s.id);
   if (mode === 'ask') await sendToTemp({ db: supabase, temp: t, kind: 'confirm', offerId: o.id, sentBy: profile.id, body: confirmAskText(t.first_name, s.client, shiftWhen(s), `${s.site}, ${s.site_postcode}`, o.token) });
   else if (mode === 'tell') await sendToTemp({ db: supabase, temp: t, kind: 'system', offerId: o.id, sentBy: profile.id, body: replyAccepted(s.client, shiftWhen(s), `${s.site}, ${s.site_postcode}`, t.registered_at && !t.bank_on_file ? t.reg_token : null) });
-  await audit(supabase, profile.id, 'shift.added_manually', `Booked ${t.first_name} ${t.last_name} onto ${s.client} (${shiftWhen(s)}) by hand${addPlace ? ` as an extra (now ${s.heads} needed)` : ''}${mode === 'ask' ? ' and asked them to confirm' : textThem ? ' and texted them' : ''}`);
+  await audit(supabase, profile.id, 'shift.added_manually', `Booked ${t.first_name} ${t.last_name} onto ${s.client} (${shiftWhen(s)}) by hand${addPlace ? ` as an extra (client asked for ${s.heads}, now ${(count ?? 0) + 1} booked)` : ''}${mode === 'ask' ? ' and asked them to confirm' : textThem ? ' and texted them' : ''}`);
   await afterBookingChange(supabase, s.id);
   revalidatePath(`/shifts/${s.id}`);
   revalidatePath('/signin');
-  return { ok: true, message: mode === 'ask' ? `${t.first_name} is booked on and has been asked to confirm. The board shows when they reply.` : `${t.first_name} is booked on${textThem ? ' and has been texted' : ''}.` };
+  const asExtra = addPlace ? ' as an extra' : '';
+  return { ok: true, message: mode === 'ask' ? `${t.first_name} is booked on${asExtra} and has been asked to confirm. The board shows when they reply.` : `${t.first_name} is booked on${asExtra}${textThem ? ' and has been texted' : ''}.` };
 }
 
 export type ShiftEdit = { heads: number; pay: number; start: string; end: string; duties: string; ppe: string[]; notify: boolean };
@@ -543,7 +559,7 @@ export async function updateShift(shiftId: string, e: ShiftEdit) {
   if (!/^\d{2}:\d{2}$/.test(e.start) || !/^\d{2}:\d{2}$/.test(e.end)) return { ok: false, error: 'Check the start and finish times.' };
   const { data: offers } = await supabase.from('offers').select('id,temp_id,status,token,standby_at,temps(first_name,mobile,status)').eq('shift_id', s.id);
   const booked = (offers ?? []).filter((o) => o.status === 'accepted');
-  if (heads < booked.length) return { ok: false, error: `${booked.length} people are already booked. Take someone off first, or keep it at ${booked.length} or more.` };
+  // Fewer than are booked is fine: the rest count as extras (cover on top of what the client asked for).
 
   const ppe = e.ppe.filter((x) => (PPE_OPTIONS as readonly string[]).includes(x));
   const duties = e.duties.split('\n').map((x) => x.trim()).filter(Boolean);

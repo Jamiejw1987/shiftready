@@ -24,7 +24,7 @@ export function AddToShift({ id, full = false, lastMinute = false }: { id: strin
   return (
     <div className="compose" style={{ marginTop: 14, marginBottom: 0 }}>
       <h3 style={{ margin: 0 }}>{lastMinute ? 'Add someone last minute' : 'Add someone by hand'}</h3>
-      <p className="note" style={{ margin: 0 }}>{full ? 'The shift is full: booking someone adds an extra place. ' : ''}{lastMinute ? 'They go straight onto the site tablet and the sign-in sheet.' : 'For temps who rang or texted the office to take this shift.'}</p>
+      <p className="note" style={{ margin: 0 }}>{full ? 'The shift is full: anyone you book now goes on as an extra (cover on top of what the client asked for). ' : ''}{lastMinute ? 'They go straight onto the site tablet and the sign-in sheet.' : 'For temps who rang or texted the office to take this shift.'}</p>
       <input type="search" aria-label="Find a temp" placeholder="Search name or mobile" value={q} onChange={(e) => { setQ(e.target.value); setMsg(null); }} autoComplete="off" />
       {hits.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>

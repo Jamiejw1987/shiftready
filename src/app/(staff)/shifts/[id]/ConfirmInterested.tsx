@@ -15,11 +15,11 @@ export function ConfirmInterested({ shiftId, tempId, offerId, first, full }: { s
   return (
     <span className="btnrow" style={{ alignItems: 'center' }}>
       {err && <span className="err">{err}</span>}
-      {!full && !asking && <button className="btn blue small" disabled={pending} onClick={() => start(async () => {
-        const r = await addToShift(shiftId, tempId, 'ask');
+      {!asking && <button className={full ? 'btn ghost small' : 'btn blue small'} disabled={pending} onClick={() => start(async () => {
+        const r = await addToShift(shiftId, tempId, 'ask', full);
         if (!r.ok) setErr(r.error ?? 'Couldn’t confirm.');
         router.refresh();
-      })}>{pending ? 'Booking…' : `Book ${first} & ask to confirm`}</button>}
+      })}>{pending ? 'Booking…' : full ? `Book ${first} as an extra` : `Book ${first} & ask to confirm`}</button>}
       {/* Pass over quietly: off this shift's list, no text, still gets other shifts. */}
       {asking && <button className="btn ghost small" disabled={pending} onClick={() => setAsking(false)}>Back</button>}
       <button className={asking ? 'btn small' : 'btn ghost small'} style={asking ? { background: 'var(--bad)' } : undefined} disabled={pending}

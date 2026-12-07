@@ -36,7 +36,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: { w?
       <h2>{title}</h2>
       {!rows.length ? <p className="note">No shifts this week.</p> : (
         <div className="tablewrap"><table className="cards">
-          <thead><tr><th>{first}</th><th className="num">Shifts</th><th className="num">Needed</th><th className="num">Filled</th><th className="num">Unfilled</th><th className="num">No-shows</th><th className="num">Clocked in</th><th className="num">Fill rate</th><th className="num">vs last week</th></tr></thead>
+          <thead><tr><th>{first}</th><th className="num">Shifts</th><th className="num">Needed</th><th className="num">Filled</th><th className="num">Extras</th><th className="num">Unfilled</th><th className="num">No-shows</th><th className="num">Clocked in</th><th className="num">Fill rate</th><th className="num">vs last week</th></tr></thead>
           <tbody>{rows.map((x) => {
             const p = rate(x);
             return (
@@ -45,6 +45,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: { w?
                 <td className="num" data-l="Shifts">{x.shifts}</td>
                 <td className="num" data-l="Needed">{x.needed}</td>
                 <td className="num" data-l="Filled">{x.filled}</td>
+                <td className="num" data-l="Extras">{x.extras ? `+${x.extras}` : '-'}</td>
                 <td className="num" data-l="Unfilled">{x.unfilled || '-'}</td>
                 <td className="num" data-l="No-shows">{x.noshows || '-'}</td>
                 <td className="num" data-l="Clocked in">{x.clocked || '-'}</td>
@@ -75,6 +76,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: { w?
         <div className="rp-stats">
           <div><span>Fill rate</span><b className={pct == null ? '' : pct >= 95 ? 'ok' : pct >= 80 ? 'warn' : 'bad'}>{pct == null ? '-' : `${pct}%`}</b>{delta(totalDelta)}</div>
           <div><span>Places filled</span><b>{t.filled}<small>/{t.needed}</small></b></div>
+          <div><span>Extras</span><b>{t.extras ? `+${t.extras}` : 0}</b></div>
           <div><span>Unfilled</span><b className={t.unfilled ? 'bad' : ''}>{t.unfilled}</b></div>
           <div><span>No-shows</span><b className={t.noshows ? 'bad' : ''}>{t.noshows}</b></div>
           <div><span>Shifts run</span><b>{t.shifts}</b></div>
@@ -131,7 +133,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: { w?
           )}
         </section>
       )}
-      <p className="note" style={{ textAlign: 'center' }}>Filled = booked and worked. Unfilled = places nobody was booked into. No-show = booked but didn’t turn up. Clocked in = signed in by QR or on the sign-in sheet. Fill rate = filled ÷ needed; “vs last week” is the change in percentage points. Shifts count once they’ve started. A nightly summary goes to admins’ phones at about 8pm, and last week’s summary on Monday mornings.</p>
+      <p className="note" style={{ textAlign: 'center' }}>Filled = booked and worked. Unfilled = places nobody was booked into. No-show = booked but didn’t turn up. Extras = booked on top of what the client asked for (cover for no-shows); they show where an account could grow. Clocked in = signed in by QR or on the sign-in sheet. Fill rate = filled ÷ needed; “vs last week” is the change in percentage points. Shifts count once they’ve started. A nightly summary goes to admins’ phones at about 8pm, and last week’s summary on Monday mornings.</p>
     </>
   );
 }

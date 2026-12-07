@@ -4,7 +4,7 @@ import { addDays, monday, nice, rangeReport, weekReport, rate, change, movers, t
 
 const pct = (r: Row) => { const p = rate(r); return p == null ? '-' : `${p}%`; };
 const pts = (n: number) => `${n > 0 ? '+' : ''}${n} pts`;
-const line = (r: Row) => `${r.label}: ${r.shifts} shift${r.shifts === 1 ? '' : 's'}, ${r.filled}/${r.needed} filled · ${pct(r)}${r.noshows ? ` · ${r.noshows} no-show${r.noshows === 1 ? '' : 's'}` : ''}${r.clocked ? ` · ${r.clocked} clocked in` : ''}`;
+const line = (r: Row) => `${r.label}: ${r.shifts} shift${r.shifts === 1 ? '' : 's'}, ${r.filled}/${r.needed} filled${r.extras ? ` +${r.extras} extra${r.extras === 1 ? '' : 's'}` : ''} · ${pct(r)}${r.noshows ? ` · ${r.noshows} no-show${r.noshows === 1 ? '' : 's'}` : ''}${r.clocked ? ` · ${r.clocked} clocked in` : ''}`;
 
 /**
  * Tonight's report: today's shifts (London date) by the consultant who put them on. A place counts as delivered
@@ -33,7 +33,7 @@ export async function weeklyFillMessage(db: SupabaseClient, today: string) {
   const users = movers(now.byUser, before.byUser), clients = movers(now.byClient, before.byClient);
   const drops = [...all(users.drops), ...all(clients.drops)], lifts = [...all(users.lifts), ...all(clients.lifts)];
   const body = [
-    `${now.total.shifts} shifts, ${now.total.needed} needed, ${now.total.unfilled} unfilled, ${now.total.noshows} no-shows${now.total.clocked ? `, ${now.total.clocked} clocked in` : ''}.`,
+    `${now.total.shifts} shifts, ${now.total.needed} needed${now.total.extras ? ` (+${now.total.extras} extras delivered)` : ''}, ${now.total.unfilled} unfilled, ${now.total.noshows} no-shows${now.total.clocked ? `, ${now.total.clocked} clocked in` : ''}.`,
     drops.length ? `Down: ${drops.join('; ')}` : '',
     lifts.length ? `Up: ${lifts.join('; ')}` : '',
   ].filter(Boolean).join('\n');

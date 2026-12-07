@@ -7,7 +7,7 @@ export type ReportShift = {
   heads: number; status: string; sent_by: string | null; offers: { status: string }[] | null;
 };
 /** clocked = people who signed in on the shift (QR clock-in or sign-in sheet); only counted where that's in use. */
-export type Row = { key: string; label: string; shifts: number; needed: number; filled: number; noshows: number; unfilled: number; upcoming: number; cancelled: number; clocked: number };
+export type Row = { key: string; label: string; shifts: number; needed: number; filled: number; noshows: number; unfilled: number; upcoming: number; cancelled: number; clocked: number; extras: number };
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 export const addDays = (s: string, n: number) => { const d = new Date(`${s}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
@@ -49,7 +49,7 @@ export async function rangeReport(db: SupabaseClient, weekStart: string, to: str
   const started = (s: ReportShift) => s.shift_date < today || (s.shift_date === today && s.start_time.slice(0, 5) <= nowTime);
   const name = (id: string | null) => users?.find((u) => u.id === id)?.full_name || (id ? 'Unknown' : 'Client portal / no one');
 
-  const blank = (key: string, label: string): Row => ({ key, label, shifts: 0, needed: 0, filled: 0, noshows: 0, unfilled: 0, upcoming: 0, cancelled: 0, clocked: 0 });
+  const blank = (key: string, label: string): Row => ({ key, label, shifts: 0, needed: 0, filled: 0, noshows: 0, unfilled: 0, upcoming: 0, cancelled: 0, clocked: 0, extras: 0 });
   const total = blank('all', 'All');
   const byClient = new Map<string, Row>(), byUser = new Map<string, Row>(), byDay = new Map<string, Row>();
   for (let d = weekStart; d <= to; d = addDays(d, 1)) { byDay.set(d, blank(d, nice(d, { weekday: 'short', day: 'numeric' }))); }
@@ -63,14 +63,16 @@ export async function rangeReport(db: SupabaseClient, weekStart: string, to: str
       byDay.get(s.shift_date)!,
     ];
     const offers = s.offers ?? [];
-    const filled = Math.min(offers.filter((o) => o.status === 'accepted').length, s.heads);
+    const booked = offers.filter((o) => o.status === 'accepted').length;
+    const filled = Math.min(booked, s.heads);
+    const extras = Math.max(0, booked - s.heads);
     const noshows = offers.filter((o) => o.status === 'noshow').length;
     const unfilled = Math.max(0, s.heads - filled - noshows);
     let state = 'Completed';
     for (const r of rows) {
       if (s.status === 'cancelled') { r.cancelled++; continue; }
       if (!started(s)) { r.upcoming++; continue; }
-      r.shifts++; r.needed += s.heads; r.filled += filled; r.noshows += noshows; r.unfilled += unfilled; r.clocked += clockedBy.get(s.id) ?? 0;
+      r.shifts++; r.needed += s.heads; r.filled += filled; r.noshows += noshows; r.unfilled += unfilled; r.clocked += clockedBy.get(s.id) ?? 0; r.extras += extras;
     }
     if (s.status === 'cancelled') state = 'Cancelled'; else if (!started(s)) state = 'Upcoming';
     lines.push([s.shift_date, s.start_time.slice(0, 5), s.end_time.slice(0, 5), s.client, s.site_postcode, s.job_type, name(s.sent_by), state,
