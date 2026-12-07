@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useTransition } from 'react';
 import { JOB_TYPES, PPE_OPTIONS } from '@/lib/format';
-import { createAndSendShift, previewReach } from './actions';
+import { createAndSendShift, previewReach, shiftOwners } from './actions';
 import { RecipientPicker, type PickTemp } from '@/components/RecipientPicker';
 
 const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
@@ -31,6 +31,16 @@ export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; 
   const [confirming, setConfirming] = useState(false);
   const [temps, setTemps] = useState<PickTemp[]>([]);
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+  // Whose shift it is: defaults to me, or to whoever usually looks after this client.
+  const [owners, setOwners] = useState<Awaited<ReturnType<typeof shiftOwners>> | null>(null);
+  const [owner, setOwner] = useState('');
+  const [ownerPicked, setOwnerPicked] = useState(false);
+  useEffect(() => { shiftOwners().then((o) => { setOwners(o); setOwner((x) => x || o.me); }).catch(() => null); }, []);
+  useEffect(() => {
+    if (!owners || ownerPicked) return;
+    const usual = owners.lastByClient[f.client.trim().toLowerCase()];
+    setOwner(usual && owners.staff.some((s) => s.id === usual) ? usual : owners.me);
+  }, [f.client, owners, ownerPicked]);
   const going = temps.filter((t) => !excluded.has(t.id)).length;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => { setF({ ...f, [k]: e.target.value }); setConfirming(false); };
 
@@ -50,7 +60,7 @@ export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; 
     if (!noSend && temps.length && !going) return setErr('Everyone is unticked. Tick at least one person, or choose “Don’t send it out”.');
     if (!confirming && !noSend) return setConfirming(true);
     start(async () => {
-      const r = await createAndSendShift({ ...f, date: multi && days.length ? days[0] : f.date, pay: parseFloat(f.pay), heads: parseInt(f.heads), radius: parseFloat(f.radius), dates: multi ? days : undefined, noSend, requestId, boardId, exclude: [...excluded], firstCome: !requestId && firstCome, signinSheet });
+      const r = await createAndSendShift({ ...f, date: multi && days.length ? days[0] : f.date, pay: parseFloat(f.pay), heads: parseInt(f.heads), radius: parseFloat(f.radius), dates: multi ? days : undefined, noSend, requestId, boardId, exclude: [...excluded], firstCome: !requestId && firstCome, signinSheet, forUser: owner || undefined });
       if (r && !r.ok) { setErr(r.error); setConfirming(false); }
     });
   }
@@ -65,6 +75,13 @@ export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; 
         : 'Offers go by text to active temps cleared for the job type, within the radius of the site.'}</p>
       <div className="form">
         <div className="f w2"><label className="l" htmlFor="client">Client</label><input id="client" type="text" value={f.client} onChange={set('client')} /></div>
+        {owners && owners.staff.length > 1 && (
+          <div className="f"><label className="l" htmlFor="owner">Whose shift is this?</label>
+            <select id="owner" value={owner} onChange={(e) => { setOwner(e.target.value); setOwnerPicked(true); }}>
+              {owners.staff.map((s) => <option key={s.id} value={s.id}>{s.name}{s.id === owners.me ? ' (me)' : ''}</option>)}
+            </select>
+            {owner !== owners.me && <span className="note">Counts as {owners.staff.find((s) => s.id === owner)?.name}’s shift in reports, and booking alerts go to them.</span>}</div>
+        )}
         <div className="f"><label className="l" htmlFor="site">Site address</label><input id="site" type="text" placeholder="Unit 4, Euroway Estate" value={f.site} onChange={set('site')} /></div>
         <div className="f"><label className="l" htmlFor="sitePostcode">Site postcode</label><input id="sitePostcode" type="text" value={f.sitePostcode} onChange={set('sitePostcode')} /></div>
         <div className="f"><label className="l" htmlFor="date">{multi ? 'First day' : 'Date'}</label><input id="date" type="date" value={f.date} onChange={(e) => { set('date')(e); if (multi) setDays(weekdaysFrom(e.target.value)); }} /></div>

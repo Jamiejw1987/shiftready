@@ -33,7 +33,22 @@ export type ShiftInput = {
   signinSheet?: boolean;
   /** Made on a shift board: goes straight onto that board, nobody is texted (temps see it when the board is texted). */
   boardId?: string;
+  /** Whose shift it is (their client): reports and booking alerts go to them. Defaults to whoever puts it on. */
+  forUser?: string;
 };
+
+/** The team list for "Whose shift is this?", plus who usually looks after each client (whoever put on their last shift). */
+export async function shiftOwners() {
+  const { supabase, profile } = await requireStaff();
+  const since = new Date(Date.now() - 180 * 864e5).toISOString().slice(0, 10);
+  const [{ data: staff }, { data: recent }] = await Promise.all([
+    supabase.from('profiles').select('id,full_name').eq('active', true).order('full_name'),
+    supabase.from('shifts').select('client,sent_by,created_at').gte('shift_date', since).not('sent_by', 'is', null).order('created_at', { ascending: false }).limit(2000),
+  ]);
+  const lastByClient: Record<string, string> = {};
+  for (const r of recent ?? []) { const k = r.client.trim().toLowerCase(); if (!lastByClient[k]) lastByClient[k] = r.sent_by!; }
+  return { me: profile.id, staff: (staff ?? []).map((x) => ({ id: x.id, name: x.full_name })), lastByClient };
+}
 
 /** A temp in the "who it goes to" list, before sending. `leftOut`: a consultant unticked them when this shift went out before. */
 export type Recipient = {
@@ -150,6 +165,13 @@ export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false
   if (problems.length) return { ok: false, error: 'Check the ' + problems.join(', ') + '.' };
   if (input.date < new Date().toISOString().slice(0, 10)) return { ok: false, error: 'That date is in the past.' };
 
+  // Putting a shift on for someone else (e.g. they're out of the office): it still counts as theirs.
+  if (input.forUser && input.forUser !== profile.id) {
+    const { data: owner } = await supabase.from('profiles').select('id,full_name').eq('id', input.forUser).eq('active', true).maybeSingle();
+    if (!owner) return { ok: false, error: 'Pick whose shift this is again: that person isn’t on the team.' };
+    await audit(supabase, profile.id, 'shift.created_for', `${profile.full_name} put on a ${input.client.trim()} shift (${input.date}) for ${owner.full_name}`);
+  } else input = { ...input, forUser: profile.id };
+
   if (input.boardId) return createForBoard(supabase, profile, input);
 
   // Made from a client request: one day, linked to the request and its client and site.
@@ -176,7 +198,7 @@ export async function createAndSendShift(input: ShiftInput): Promise<{ ok: false
       shift_date: input.date, start_time: input.start, end_time: input.end, job_type: input.jobType,
       duties: input.duties.split('\n').map((s) => s.trim()).filter(Boolean),
       pay_rate: Math.round(input.pay * 100) / 100, heads: Math.round(input.heads), radius_miles: input.radius,
-      ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: profile.id,
+      ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: input.forUser ?? profile.id,
       confirm_first: !input.firstCome,
       ...(link ?? {}),
     }], input.noSend ? [] : uuids(input.exclude));
@@ -608,7 +630,7 @@ async function createSeries(supabase: Db, profile: Me, input: ShiftInput, dates:
     start_time: input.start, end_time: input.end, job_type: input.jobType,
     duties: input.duties.split('\n').map((s) => s.trim()).filter(Boolean),
     pay_rate: Math.round(input.pay * 100) / 100, heads: Math.round(input.heads), radius_miles: input.radius,
-    ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: profile.id, series_id: seriesId,
+    ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: input.forUser ?? profile.id, series_id: seriesId,
   };
   const { data: days, error } = await insertShifts(supabase, dates.map((shift_date) => ({ ...base, shift_date })), input.noSend ? [] : uuids(input.exclude));
   if (error || !days?.length) return { ok: false, error: 'Couldn’t save the shifts. Try again.' };
@@ -786,7 +808,7 @@ async function createForBoard(supabase: Db, profile: Me, input: ShiftInput): Pro
     start_time: input.start, end_time: input.end, job_type: input.jobType,
     duties: input.duties.split('\n').map((x) => x.trim()).filter(Boolean),
     pay_rate: Math.round(input.pay * 100) / 100, heads: Math.round(input.heads), radius_miles: input.radius,
-    ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: profile.id, confirm_first: true,
+    ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: input.forUser ?? profile.id, confirm_first: true,
   };
   const { data: made, error } = await insertShifts(supabase, dates.map((shift_date) => ({ ...base, shift_date })), []);
   if (error || !made?.length) return { ok: false, error: 'Couldn’t save the shift. Try again.' };
