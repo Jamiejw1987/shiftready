@@ -3,31 +3,46 @@ import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { displayMobile } from '@/lib/phone';
-import { revealBank, type BankDetails } from './actions';
+import { revealBank, sendBankLinks, type BankDetails } from './actions';
 import { sendBankLink, sendBankChangeLink } from '../temps/[id]/actions';
 import { CopyButton } from '@/components/Copy';
 
-export type BankRow = { id: string; first: string; last: string; mobile: string; status: string; onFile: boolean; last4: string | null; addedAt: string | null; address: string[] };
+/** Booked on or worked a recent shift (latest/next one), or an ongoing worker at a client. */
+export type Working = { next: string | null; last: string | null; client: string; ongoing: boolean };
+export type BankRow = {
+  id: string; first: string; last: string; mobile: string; status: string; onFile: boolean; last4: string | null; addedAt: string | null; address: string[];
+  registered: boolean; working: Working | null; noComms: boolean;
+};
 
 const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Europe/London' }) : '');
+const shiftDay = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+const workingLine = (w: Working) => {
+  const where = w.client ? ` · ${w.client}` : '';
+  if (w.next) return `Booked ${shiftDay(w.next)}${where}${w.last ? ` (also worked ${shiftDay(w.last)})` : ''}`;
+  if (w.last) return `Last worked ${shiftDay(w.last)}${where}${w.ongoing ? ' · ongoing' : ''}`;
+  return `Ongoing worker${where}`;
+};
+/** Soonest upcoming shift first, then whoever worked most recently, then ongoing workers. */
+const urgency = (w: Working | null) => (w?.next ? `0${w.next}` : w?.last ? `1${String(99999999 - Number(w.last.replace(/-/g, '')))}` : '2');
 const csvCell = (s: string) => (/[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s);
 
-export function BankClient({ rows }: { rows: BankRow[] }) {
+export function BankClient({ rows, lookbackWeeks }: { rows: BankRow[]; lookbackWeeks: number }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [q, setQ] = useState('');
-  const [view, setView] = useState<'on' | 'missing'>('on');
+  const [view, setView] = useState<'on' | 'working' | 'missing'>('on');
   const [shown, setShown] = useState<Record<string, BankDetails>>({});
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const onFile = rows.filter((r) => r.onFile);
   const missing = rows.filter((r) => !r.onFile);
+  const workingNoBank = useMemo(() => missing.filter((r) => r.working).sort((a, b) => urgency(a.working).localeCompare(urgency(b.working))), [missing]);
   const list = useMemo(() => {
     const s = q.trim().toLowerCase().replace(/\s+/g, ' ');
     const digits = s.replace(/\D/g, '');
-    return (view === 'on' ? onFile : missing).filter((r) =>
+    return (view === 'on' ? onFile : view === 'working' ? workingNoBank : missing).filter((r) =>
       !s || `${r.first} ${r.last}`.toLowerCase().includes(s) || (digits.length >= 3 && (r.mobile.includes(digits.replace(/^0/, '')) || (r.last4 ?? '').includes(digits))));
-  }, [q, view, onFile, missing]);
+  }, [q, view, onFile, missing, workingNoBank]);
 
   function show(ids: string[]) {
     setMsg(null);
@@ -67,6 +82,18 @@ export function BankClient({ rows }: { rows: BankRow[] }) {
     });
   }
 
+  function textAll() {
+    const ids = list.filter((r) => !r.noComms).map((r) => r.id);
+    if (!ids.length) return setMsg({ ok: false, text: 'Everyone on this list has messages switched off, so they need a call.' });
+    if (!confirm(`Text the bank details link to ${ids.length} ${ids.length === 1 ? 'person' : 'people'}?`)) return;
+    setMsg(null);
+    start(async () => {
+      const r = await sendBankLinks(ids);
+      setMsg({ ok: r.ok, text: (r.ok ? r.message : r.error) ?? '' });
+      router.refresh();
+    });
+  }
+
   const anyHidden = list.some((r) => r.onFile && !shown[r.id]);
 
   return (
@@ -76,12 +103,18 @@ export function BankClient({ rows }: { rows: BankRow[] }) {
 
       <div className="btnrow" style={{ marginBottom: 12 }}>
         <button type="button" className={`chip${view === 'on' ? ' on' : ''}`} onClick={() => setView('on')}>On file ({onFile.length})</button>
-        <button type="button" className={`chip${view === 'missing' ? ' on' : ''}`} onClick={() => setView('missing')}>Missing ({missing.length})</button>
+        <button type="button" className={`chip${view === 'working' ? ' on' : ''}`} onClick={() => setView('working')} style={workingNoBank.length && view !== 'working' ? { borderColor: 'var(--warn, #b45309)', color: 'var(--warn, #b45309)' } : undefined}>Working, no bank details ({workingNoBank.length})</button>
+        <button type="button" className={`chip${view === 'missing' ? ' on' : ''}`} onClick={() => setView('missing')}>All missing ({missing.length})</button>
       </div>
 
       <div className="bank-tools">
         <label className="f" style={{ flex: 1, minWidth: 0 }}><span className="l">Search</span>
           <input type="search" placeholder="Name, mobile or last 4 digits" value={q} onChange={(e) => setQ(e.target.value)} autoComplete="off" /></label>
+        {view === 'working' && list.length > 0 && (
+          <div className="btnrow">
+            <button className="btn blue" disabled={pending} onClick={textAll}>{pending ? 'Sending…' : `Text bank link to all ${list.filter((r) => !r.noComms).length}`}</button>
+          </div>
+        )}
         {view === 'on' && (
           <div className="btnrow">
             {anyHidden
@@ -92,10 +125,11 @@ export function BankClient({ rows }: { rows: BankRow[] }) {
         )}
       </div>
 
+      {view === 'working' && <p className="note" style={{ margin: '10px 0 0' }}>Everyone booked on a shift, or who has worked one in the last {lookbackWeeks} weeks, or is an ongoing worker at a client, with no bank details yet. Soonest shift first. Chase these before payroll.</p>}
       {msg && <p className={msg.ok ? 'okmsg' : 'err'} style={{ margin: '10px 0' }}>{msg.text}</p>}
 
       {!list.length ? (
-        <p className="note" style={{ marginTop: 14 }}>{q ? 'Nobody matches that search.' : view === 'on' ? 'No bank details on file yet.' : 'Everyone registered has added bank details.'}</p>
+        <p className="note" style={{ marginTop: 14 }}>{q ? 'Nobody matches that search.' : view === 'on' ? 'No bank details on file yet.' : view === 'working' ? 'Everyone who’s booked or has worked recently has bank details on file.' : 'Everyone registered has added bank details.'}</p>
       ) : (
         <div className="members" style={{ marginTop: 14 }}>
           {list.map((r) => {
@@ -104,7 +138,12 @@ export function BankClient({ rows }: { rows: BankRow[] }) {
               <article key={r.id} className="bank-row">
                 <div className="member-name">
                   <Link href={`/temps/${r.id}`}><b>{r.first} {r.last}</b></Link>
-                  <div className="note">{displayMobile(r.mobile)}{r.status === 'hold' ? ' · on hold' : ''}</div>
+                  <div className="note">{displayMobile(r.mobile)}{r.status === 'hold' ? ' · on hold' : ''}{r.status === 'out' ? ' · opted out' : ''}</div>
+                  {!r.onFile && r.working && <div className="note"><b>{workingLine(r.working)}</b></div>}
+                  {!r.onFile && (!r.registered || r.noComms) && <div className="btnrow" style={{ gap: 6, marginTop: 4 }}>
+                    {!r.registered && <span className="pill mute">Not registered online</span>}
+                    {r.noComms && <span className="pill bad">{r.status === 'out' ? 'Opted out of texts' : 'Messages off'}: ring them</span>}
+                  </div>}
                   {r.address.length > 0 && <div className="note withcopy">{r.address.join(', ')}<CopyButton text={r.address.join('\n')} label="Copy address" /></div>}
                 </div>
                 {r.onFile ? (
@@ -124,7 +163,7 @@ export function BankClient({ rows }: { rows: BankRow[] }) {
                   {r.onFile
                     ? (d ? <><CopyButton className="btn blue small" label="Copy all" text={[`Name: ${r.first} ${r.last}`, r.address.length ? `Address: ${r.address.join(', ')}` : '', `Name on account: ${d.name}`, `Sort code: ${d.sortCode}`, `Account number: ${d.account}`].filter(Boolean).join('\n')} /><button className="btn ghost small" onClick={() => setShown(({ [r.id]: _, ...rest }) => rest)}>Hide</button></>
                          : <><button className="btn ghost small" disabled={pending} onClick={() => show([r.id])}>Show</button><button className="btn ghost small" disabled={pending} onClick={() => request(r.id, true)}>Text change link</button></>)
-                    : <button className="btn ghost small" disabled={pending} onClick={() => request(r.id)}>Text bank details link</button>}
+                    : <button className="btn ghost small" disabled={pending || r.noComms} title={r.noComms ? 'Messages are switched off for this worker' : undefined} onClick={() => request(r.id)}>Text bank details link</button>}
                 </div>
               </article>
             );

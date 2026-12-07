@@ -1,6 +1,7 @@
 'use server';
 import { requireStaff, audit } from '@/lib/auth';
 import { decrypt } from '@/lib/crypto';
+import { sendBankLink } from '../temps/[id]/actions';
 
 export type BankDetails = { name: string; sortCode: string; account: string };
 
@@ -32,4 +33,28 @@ export async function revealBank(ids: string[], purpose: 'view' | 'download'): P
   await audit(supabase, profile.id, purpose === 'download' ? 'bank.downloaded' : 'temp.viewed_sensitive',
     purpose === 'download' ? `Downloaded bank details for ${names.length} temps (${who})` : `Viewed bank details: ${who}`);
   return { ok: true, details: out };
+}
+
+/**
+ * Texts the bank details link to everyone picked on the "Working, no bank details" list. Skips anyone who already
+ * has details on file, hasn't finished registering or has messages switched off, and says how many of each.
+ */
+export async function sendBankLinks(ids: string[]): Promise<{ ok: boolean; error?: string; message?: string }> {
+  await requireStaff({ admin: true });
+  const list = [...new Set(ids)].slice(0, 300);
+  if (!list.length) return { ok: false, error: 'Nobody to text.' };
+  let sent = 0, off = 0, failed = 0;
+  const skipped: string[] = [];
+  for (const id of list) {
+    const r = await sendBankLink(id);
+    if (r.ok) sent++;
+    else if (r.error?.includes('messages are switched off')) off++;
+    else if (r.error?.startsWith('Text failed')) failed++;
+    else skipped.push(r.error ?? 'skipped');
+  }
+  const parts = [`Bank details link sent to ${sent}.`];
+  if (off) parts.push(`${off} have messages switched off, so give them a ring.`);
+  if (failed) parts.push(`${failed} texts failed (check their mobile numbers).`);
+  if (skipped.length) parts.push(`${skipped.length} skipped (already on file or still registering).`);
+  return { ok: sent > 0, message: parts.join(' '), error: parts.join(' ') };
 }
