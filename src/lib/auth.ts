@@ -30,18 +30,20 @@ export async function requireStaff(opts: { admin?: boolean } = {}) {
 /** The sign-in checks, done once per page load: the layout and the page both call requireStaff, so they share this. */
 const checkStaff = cache(async () => {
   const supabase = createClient();
-  const { data: auth } = await supabase.auth.getUser();
-  if (!auth.user) redirect('/login');
+  // getClaims verifies the sign-in token (signature + expiry) and reads two-step status from it,
+  // without a round trip to Supabase's auth server on every page.
+  const { data } = await supabase.auth.getClaims();
+  const userId = data?.claims?.sub;
+  if (!userId) redirect('/login');
 
-  const { data: aal } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
-  if (aal?.currentLevel !== 'aal2') {
+  if (data.claims.aal !== 'aal2') {
     // Client users sign in by email link and never set up two-step sign-in: send them to their portal.
-    const { data: cu } = await createAdminClient().from('client_users').select('id').eq('auth_user_id', auth.user.id).maybeSingle();
+    const { data: cu } = await createAdminClient().from('client_users').select('id').eq('auth_user_id', userId).maybeSingle();
     if (cu) redirect('/portal');
     redirect('/login?step=2fa');
   }
 
-  const { data: profile } = await supabase.from('profiles').select('*').eq('id', auth.user.id).maybeSingle();
+  const { data: profile } = await supabase.from('profiles').select('*').eq('id', userId).maybeSingle();
   if (!profile || !profile.active) redirect('/login?error=access');
 
   return { supabase, profile: profile as Profile };
