@@ -520,3 +520,12 @@ table.pool tfoot .pool-total td b { font-size: 16px; }
 .btn.onsite-btn { background: #16a34a; border-color: #16a34a; color: #fff; }
 .btn.ghost.onsite-undo { position: relative; z-index: 2; background: #fff; }
 .slot.has-onsite .btnrow > *:not(.onsite-stamp) { position: relative; z-index: 2; }
+
+/* Shown straight away while a staff page loads, so clicking a tab responds instantly. */
+.pageload { padding: 8px 0 40px; }
+.pageload .sk { background: linear-gradient(90deg, #eef1f5 0%, #f7f9fb 50%, #eef1f5 100%); background-size: 200% 100%; animation: skshine 1.2s ease-in-out infinite; border-radius: 12px; }
+.pageload .sk-title { height: 30px; width: 220px; margin-bottom: 18px; }
+.pageload .sk-bar { height: 44px; margin-bottom: 14px; }
+.pageload .sk-row { height: 56px; margin-bottom: 8px; }
+@keyframes skshine { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
+@media (prefers-reduced-motion: reduce) { .pageload .sk { animation: none; } }

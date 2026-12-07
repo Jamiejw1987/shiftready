@@ -25,10 +25,13 @@ export async function middleware(request: NextRequest) {
   );
 
   // Refreshes the session cookie if needed. Must run on every request.
-  const { data } = await supabase.auth.getUser();
+  // getClaims checks the sign-in token's signature on the spot instead of asking Supabase's
+  // servers on every click (it only goes to the server when the project still uses the old
+  // shared-secret keys, which is what getUser always did). Pages still do their own full check.
+  const { data } = await supabase.auth.getClaims();
   const path = request.nextUrl.pathname;
 
-  if (!data.user && !PUBLIC.some((r) => r.test(path))) {
+  if (!data?.claims?.sub && !PUBLIC.some((r) => r.test(path))) {
     const url = request.nextUrl.clone();
     // Clients sign in on their own page (email link, no password).
     url.pathname = path.startsWith('/portal') ? '/portal/login' : '/login';
