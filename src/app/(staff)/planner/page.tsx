@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { requireStaff } from '@/lib/auth';
+import { siteResolver } from '@/lib/siteNames';
 import { hhmm } from '@/lib/format';
 import { AutoRefresh } from './AutoRefresh';
 import { TempLink } from '@/components/TempLink';
@@ -23,7 +24,6 @@ const monday = (s: string) => addDays(s, -((new Date(`${s}T12:00:00Z`).getUTCDay
 const nice = (s: string, opts: Intl.DateTimeFormatOptions) => new Date(`${s}T12:00:00Z`).toLocaleDateString('en-GB', { ...opts, timeZone: 'UTC' });
 
 const filledOf = (s: Shift) => (s.offers ?? []).filter((o) => o.status === 'accepted').length;
-const siteKey = (s: Shift) => `${s.client}|${s.site_postcode}`;
 
 export default async function PlannerPage({ searchParams }: { searchParams: { d?: string; view?: string } }) {
   const { supabase } = await requireStaff();
@@ -37,7 +37,11 @@ export default async function PlannerPage({ searchParams }: { searchParams: { d?
     .select('id,client,site,site_postcode,job_type,shift_date,start_time,end_time,heads,offers(temp_id,status,awaiting_confirm,checkin_reply,checkin_sent_at,temps(first_name,last_name))')
     .gte('shift_date', from).lte('shift_date', to).neq('status', 'cancelled')
     .order('start_time');
-  const shifts = (data ?? []) as unknown as Shift[];
+  const raw = (data ?? []) as unknown as Shift[];
+  // One row per site: shifts entered under another name at the same site (merged pools) show under the site's name.
+  const sitesMap = await siteResolver(supabase);
+  const shifts = raw.map((s) => { const p = sitesMap.of(s.client, s.site_postcode); return p ? { ...s, client: p.client } : s; });
+  const siteKey = (s: Shift) => `${s.client.trim().toLowerCase()}|${s.site_postcode.replace(/\s/g, '').toUpperCase()}`;
 
   // Rows: one per depot (client + postcode), in name order.
   const sites = [...new Map(shifts.map((s) => [siteKey(s), { key: siteKey(s), client: s.client, postcode: s.site_postcode }])).values()]

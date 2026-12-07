@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useTransition } from 'react';
 import { JOB_TYPES, PPE_OPTIONS } from '@/lib/format';
-import { createAndSendShift, previewReach, shiftOwners } from './actions';
+import { createAndSendShift, previewReach, shiftOwners, sitesAtPostcode } from './actions';
 import { RecipientPicker, type PickTemp } from '@/components/RecipientPicker';
 
 const tomorrow = () => new Date(Date.now() + 864e5).toISOString().slice(0, 10);
@@ -41,6 +41,16 @@ export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; 
     const usual = owners.lastByClient[f.client.trim().toLowerCase()];
     setOwner(usual && owners.staff.some((s) => s.id === usual) ? usual : owners.me);
   }, [f.client, owners, ownerPicked]);
+  // Same postcode as a site we already have: ask if it's that site, so the pool and planner don't split
+  // (e.g. "Coventry nights" when DHL Coventry is already at CV8 3BB). Days/afters/nights come from the start time.
+  const [known, setKnown] = useState<{ client: string; site: string }[]>([]);
+  const [differentOk, setDifferentOk] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => { sitesAtPostcode(f.sitePostcode).then(setKnown).catch(() => setKnown([])); }, 500);
+    return () => clearTimeout(t);
+  }, [f.sitePostcode]);
+  const norm = (x: string) => x.trim().replace(/\s+/g, ' ').toLowerCase();
+  const siteQuestion = !!f.client.trim() && known.length > 0 && !known.some((k) => norm(k.client) === norm(f.client)) && differentOk !== `${norm(f.client)}|${f.sitePostcode}`;
   const going = temps.filter((t) => !excluded.has(t.id)).length;
   const set = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => { setF({ ...f, [k]: e.target.value }); setConfirming(false); };
 
@@ -57,6 +67,7 @@ export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; 
 
   function send() {
     setErr('');
+    if (siteQuestion) return setErr(`There’s already a site at ${f.sitePostcode.toUpperCase()}. Answer the question under the postcode first.`);
     if (!noSend && temps.length && !going) return setErr('Everyone is unticked. Tick at least one person, or choose “Don’t send it out”.');
     if (!confirming && !noSend) return setConfirming(true);
     start(async () => {
@@ -84,6 +95,16 @@ export function ShiftForm({ prefill, requestId, boardId }: { prefill?: Prefill; 
         )}
         <div className="f"><label className="l" htmlFor="site">Site address</label><input id="site" type="text" placeholder="Unit 4, Euroway Estate" value={f.site} onChange={set('site')} /></div>
         <div className="f"><label className="l" htmlFor="sitePostcode">Site postcode</label><input id="sitePostcode" type="text" value={f.sitePostcode} onChange={set('sitePostcode')} /></div>
+        {siteQuestion && (
+          <div className="f w4" style={{ background: 'var(--warn-soft)', border: '1px solid var(--warn)', borderRadius: 'var(--r)', padding: 12 }}>
+            <b>Is this the same site?</b>
+            <span>{f.sitePostcode.toUpperCase()} is already set up as {known.map((k) => `“${k.client}”`).join(' or ')}. If it’s the same place, use that name so its pool, planner row and reports stay together. You don’t need days, afters or nights in the name: ShiftReady works that out from the start time.</span>
+            <div className="btnrow">
+              {known.map((k) => <button key={k.client} type="button" className="btn blue small" onClick={() => { setF({ ...f, client: k.client, site: f.site.trim() ? f.site : k.site }); setErr(''); }}>Yes, it’s {k.client}</button>)}
+              <button type="button" className="btn ghost small" onClick={() => { setDifferentOk(`${norm(f.client)}|${f.sitePostcode}`); setErr(''); }}>No, it’s a different client</button>
+            </div>
+          </div>
+        )}
         <div className="f"><label className="l" htmlFor="date">{multi ? 'First day' : 'Date'}</label><input id="date" type="date" value={f.date} onChange={(e) => { set('date')(e); if (multi) setDays(weekdaysFrom(e.target.value)); }} /></div>
         <div className="f"><label className="l" htmlFor="start">Start</label><input id="start" type="time" value={f.start} onChange={set('start')} /></div>
         <div className="f"><label className="l" htmlFor="end">Finish</label><input id="end" type="time" value={f.end} onChange={set('end')} /></div>

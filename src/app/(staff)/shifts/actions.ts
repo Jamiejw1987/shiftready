@@ -13,6 +13,7 @@ import { bookingsNear, clashes, overCap, capMessage, lastShifts } from '@/lib/cl
 import { shiftType, type ShiftType } from '@/lib/shiftType';
 import { seriesWhen, dayLabel } from '@/lib/series';
 import { randomUUID } from 'crypto';
+import { siteResolver, clientKey, postcodeKey } from '@/lib/siteNames';
 import { workHistory } from '@/lib/workHistory';
 import { afterBookingChange, blockedFor, clientAudit, scoresFor } from '@/lib/clients';
 
@@ -36,6 +37,25 @@ export type ShiftInput = {
   /** Whose shift it is (their client): reports and booking alerts go to them. Defaults to whoever puts it on. */
   forUser?: string;
 };
+
+/**
+ * Sites already set up at a postcode, so a new shift there joins the same site instead of starting a new one
+ * (e.g. "Coventry nights" at CV8 3BB when DHL Coventry is already there). Also counts recent shift names there.
+ */
+export async function sitesAtPostcode(postcode: string): Promise<{ client: string; site: string }[]> {
+  const { supabase } = await requireStaff();
+  if (!looksLikePostcode(postcode)) return [];
+  const r = await siteResolver(supabase);
+  const sites = r.atPostcode(postcode).map((p) => ({ client: p.client, site: p.site }));
+  // Recent shifts there that never made a pool (nobody booked yet).
+  const since = new Date(Date.now() - 120 * 864e5).toISOString().slice(0, 10);
+  const { data } = await supabase.from('shifts').select('client,site,site_postcode').gte('shift_date', since).neq('status', 'cancelled').limit(3000);
+  for (const s of data ?? []) {
+    if (postcodeKey(s.site_postcode) !== postcodeKey(postcode) || r.of(s.client, s.site_postcode)) continue;
+    if (!sites.some((x) => clientKey(x.client) === clientKey(s.client))) sites.push({ client: s.client, site: s.site });
+  }
+  return sites.slice(0, 6);
+}
 
 /** The team list for "Whose shift is this?", plus who usually looks after each client (whoever put on their last shift). */
 export async function shiftOwners() {

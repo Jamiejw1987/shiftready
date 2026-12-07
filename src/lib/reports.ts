@@ -1,5 +1,6 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { siteResolver } from '@/lib/siteNames';
 
 export type ReportShift = {
   id: string; client: string; site_postcode: string; job_type: string; shift_date: string; start_time: string; end_time: string;
@@ -31,7 +32,10 @@ export async function rangeReport(db: SupabaseClient, weekStart: string, to: str
   ]);
   // Demo clients set up to try the portal are left out.
   const test = new Set((tests ?? []).map((c) => c.id));
-  const shifts = ((data ?? []) as (ReportShift & { client_id: string | null })[]).filter((s) => !s.client_id || !test.has(s.client_id));
+  // Shifts entered under another name at the same site (merged pools) count under the site's name.
+  const sites = await siteResolver(db);
+  const shifts = ((data ?? []) as (ReportShift & { client_id: string | null })[]).filter((s) => !s.client_id || !test.has(s.client_id))
+    .map((s) => { const p = sites.of(s.client, s.site_postcode); return p ? { ...s, client: p.client } : s; });
   // Who actually signed in (QR clock-in or the sign-in sheet), per shift.
   const clockedBy = new Map<string, number>();
   const ids = shifts.map((s) => s.id);
