@@ -53,6 +53,7 @@ export function RegForm(p: Props) {
     healthDeclared: null, healthDetails: '', convictionsDeclared: null, convictionsDetails: '', wtrOptOut: null,
     readKid: false, readTerms: false, readPrivacy: false, messagesConsent: true, signature: '',
     drivingLicenceNo: '', drivingCategories: [], drivingPoints: '', drivingCheckCode: '',
+    bankName: '', bankSort: '', bankAccount: '', bankAccount2: '',
   });
   const [files, setFiles] = useState<Partial<Record<FileKind, File>>>({});
   const set = <K extends keyof RegData>(k: K, v: RegData[K]) => setD((x) => ({ ...x, [k]: v }));
@@ -114,7 +115,7 @@ export function RegForm(p: Props) {
     <>
       <div className="state" style={{ textAlign: 'left', alignItems: 'stretch' }}>
         <div className="big">Register with Staff Selection UK</div>
-        <p>Hi {p.first}. This takes about 10 minutes. Have your share code or passport, and a photo ID, ready. You can’t register without ID. Your details are kept private and only used to find you work.</p>
+        <p>Hi {p.first}. This takes about 10 minutes. Have your share code or passport, a photo ID and your bank details ready. You can’t register without ID. Your details are kept private and only used to find you work.</p>
       </div>
 
       <Section n={1} title="About you">
@@ -201,7 +202,17 @@ export function RegForm(p: Props) {
         )}
       </Section>
 
-      <Section n={4} title="Emergency contact" note="Who should we call if something happens to you at work?">
+      <Section n={4} title="Bank details" note="So we can pay you for the shifts you work. Your details are encrypted and only our payroll admins can see them.">
+        <div className="form">
+          <div className="f w4"><label className="l" htmlFor="bn">Name on the account</label><input id="bn" type="text" autoComplete="cc-name" value={d.bankName} onChange={(e) => set('bankName', e.target.value)} /></div>
+          <div className="f"><label className="l" htmlFor="bs">Sort code</label><input id="bs" type="text" inputMode="numeric" autoComplete="off" placeholder="12-34-56" value={d.bankSort} onChange={(e) => set('bankSort', e.target.value)} /></div>
+          <div className="f"><label className="l" htmlFor="ba">Account number</label><input id="ba" type="text" inputMode="numeric" autoComplete="off" placeholder="8 numbers" value={d.bankAccount} onChange={(e) => set('bankAccount', e.target.value)} /></div>
+          <div className="f w4"><label className="l" htmlFor="ba2">Account number again</label><input id="ba2" type="text" inputMode="numeric" autoComplete="off" value={d.bankAccount2} onChange={(e) => set('bankAccount2', e.target.value)} onPaste={(e) => e.preventDefault()} /></div>
+        </div>
+        <p className="note" style={{ margin: 0 }}>We will never ask for your PIN, card number or online banking password.</p>
+      </Section>
+
+      <Section n={5} title="Emergency contact" note="Who should we call if something happens to you at work?">
         <div className="form">
           <div className="f w2"><label className="l" htmlFor="nk">Name</label><input id="nk" type="text" value={d.nokName} onChange={(e) => set('nokName', e.target.value)} /></div>
           <div className="f"><label className="l" htmlFor="nkr">Relationship</label><input id="nkr" type="text" placeholder="e.g. Partner" value={d.nokRelationship} onChange={(e) => set('nokRelationship', e.target.value)} /></div>
@@ -209,25 +220,25 @@ export function RegForm(p: Props) {
         </div>
       </Section>
 
-      <Section n={5} title="Health and safety" note="Only seen by our admin team. Telling us helps us keep you safe and doesn’t stop you getting work.">
+      <Section n={6} title="Health and safety" note="Only seen by our admin team. Telling us helps us keep you safe and doesn’t stop you getting work.">
         <p style={{ margin: 0 }}>Is there anything we should know to keep you safe at work, or any adjustments you need?</p>
         <YesNo name="health" value={d.healthDeclared} onChange={(v) => set('healthDeclared', v)} no="No" yes="Yes" />
         {d.healthDeclared && <textarea aria-label="Health details" placeholder="Tell us what we need to know, or write “call me” and we’ll talk it through." value={d.healthDetails} onChange={(e) => set('healthDetails', e.target.value)} />}
       </Section>
 
-      <Section n={6} title="Criminal convictions" note="Only seen by our admin team. Having a conviction doesn’t automatically stop you working with us.">
+      <Section n={7} title="Criminal convictions" note="Only seen by our admin team. Having a conviction doesn’t automatically stop you working with us.">
         <p style={{ margin: 0 }}>Do you have any <b>unspent</b> criminal convictions?</p>
         <p className="note" style={{ margin: 0 }}>You don’t need to tell us about spent convictions. Most convictions become spent after a set time under the Rehabilitation of Offenders Act.</p>
         <YesNo name="conv" value={d.convictionsDeclared} onChange={(v) => set('convictionsDeclared', v)} />
         {d.convictionsDeclared && <textarea aria-label="Conviction details" placeholder="Offence and date, or write “call me”." value={d.convictionsDetails} onChange={(e) => set('convictionsDetails', e.target.value)} />}
       </Section>
 
-      <Section n={7} title="48-hour working week" note="This is your choice. It won’t affect whether we offer you work.">
+      <Section n={8} title="48-hour working week" note="This is your choice. It won’t affect whether we offer you work.">
         <details><summary>Read about opting out</summary><div className="docbox">{p.docs.wtr.body}</div></details>
         <YesNo name="wtr" value={d.wtrOptOut} onChange={(v) => set('wtrOptOut', v)} yes="I want to opt out of the 48-hour limit" no="Keep the 48-hour limit" />
       </Section>
 
-      <Section n={8} title="Agreements">
+      <Section n={9} title="Agreements">
         <DocRead doc={p.docs.kid} checked={d.readKid} onChange={(v) => set('readKid', v)} label="I’ve read the Key Information Document" />
         <DocRead doc={p.docs.terms} checked={d.readTerms} onChange={(v) => set('readTerms', v)} label="I’ve read and agree to the terms of engagement" />
         <DocRead doc={p.docs.privacy} checked={d.readPrivacy} onChange={(v) => set('readPrivacy', v)} label="I’ve read the privacy notice" />

@@ -25,6 +25,8 @@ export type RegData = {
   signature: string;
   /** Only when they tick Driving. */
   drivingLicenceNo?: string; drivingCategories?: string[]; drivingPoints?: string; drivingCheckCode?: string;
+  /** The account we pay them into. */
+  bankName: string; bankSort: string; bankAccount: string; bankAccount2: string;
 };
 
 
@@ -94,6 +96,11 @@ export async function submitRegistration(token: string, r: RegData, uploads: { k
   if (r.rtwRoute === 'share_code' && !/^[A-Z0-9]{9}$/.test(shareCode)) p.push('your 9-character share code');
   if (r.rtwRoute === 'british_irish' && !uploads.some((u) => u.kind === 'passport' || u.kind === 'id')) p.push('a photo of your passport');
   if (r.rtwRoute === 'share_code' && !uploads.some((u) => u.kind === 'id' || u.kind === 'passport')) p.push('a photo of your ID (passport, national ID card or photo driving licence)');
+  const bankName = clean(r.bankName, 70), bankSort = (r.bankSort || '').replace(/\D/g, ''), bankAcc = (r.bankAccount || '').replace(/\D/g, '');
+  if (bankName.length < 2) p.push('the name on your bank account');
+  if (bankSort.length !== 6) p.push('your 6-number sort code (like 12-34-56)');
+  if (bankAcc.length !== 8) p.push('your 8-number account number (if yours has 7, add a 0 at the start)');
+  else if (bankAcc !== (r.bankAccount2 || '').replace(/\D/g, '')) p.push('your account number typed the same twice');
   if (!clean(r.nokName) || !clean(r.nokRelationship) || !/^[+\d\s()-]{7,20}$/.test(r.nokPhone || '')) p.push('your emergency contact’s name, relationship and phone number');
   if (r.healthDeclared === null) p.push('an answer to the health and safety question');
   if (r.convictionsDeclared === null) p.push('an answer to the convictions question');
@@ -117,6 +124,7 @@ export async function submitRegistration(token: string, r: RegData, uploads: { k
     temp_id: t.id, dob: r.dob, nationality: clean(r.nationality, 60), email: clean(r.email, 120) || null,
     address1: clean(r.address1), address2: clean(r.address2) || null, town: clean(r.town, 80),
     ni_enc: encrypt(ni),
+    bank_enc: encrypt({ name: bankName, sortCode: bankSort, account: bankAcc }), bank_last4: bankAcc.slice(-4), bank_added_at: now,
     experience: clean(r.experience, 1000) || null, transport: TRANSPORT.includes(r.transport) ? r.transport : null,
     own_ppe: r.ownPpe.filter((x) => (PPE_OPTIONS as readonly string[]).includes(x)),
     availability: r.availability.filter((x) => AVAILABILITY.includes(x)),
@@ -146,12 +154,12 @@ export async function submitRegistration(token: string, r: RegData, uploads: { k
 
   const update: Record<string, unknown> = {
     first_name: first, last_name: last, postcode, lat: point.lat, lng: point.lng, job_types: jobTypes,
-    rtw_route: r.rtwRoute, registered_at: now, needs_admin_review: needsAdmin,
+    rtw_route: r.rtwRoute, registered_at: now, needs_admin_review: needsAdmin, bank_on_file: true,
   };
   if (t.status === 'invited') update.status = 'review';
   else if (!r.messagesConsent && t.status !== 'out') { update.status = 'out'; update.opted_out_at = now; }
   await db.from('temps').update(update).eq('id', t.id);
-  await db.from('audit_log').insert({ actor: null, action: 'temp.registered', detail: `${first} ${last} completed their registration${needsAdmin ? ' (declared health or convictions: call before approving)' : ''}` });
+  await db.from('audit_log').insert({ actor: null, action: 'temp.registered', detail: `${first} ${last} completed their registration with bank details (account ending ${bankAcc.slice(-4)})${needsAdmin ? ' (declared health or convictions: call before approving)' : ''}` });
 
   // Tell whoever sent the registration link (the latest one, if it was resent), or else who added them.
   const { data: sent } = await db.from('messages').select('sent_by').eq('temp_id', t.id).eq('kind', 'registration').not('sent_by', 'is', null).order('created_at', { ascending: false }).limit(1);
