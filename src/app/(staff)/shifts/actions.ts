@@ -34,6 +34,8 @@ export type ShiftInput = {
   signinSheet?: boolean;
   /** Made on a shift board: goes straight onto that board, nobody is texted (temps see it when the board is texted). */
   boardId?: string;
+  /** More start/finish times on the same days (e.g. days, afters and nights at one site). Board shifts only. */
+  times?: { start: string; end: string }[];
   /** Whose shift it is (their client): reports and booking alerts go to them. Defaults to whoever puts it on. */
   forUser?: string;
 };
@@ -55,6 +57,13 @@ export async function sitesAtPostcode(postcode: string): Promise<{ client: strin
     if (!sites.some((x) => clientKey(x.client) === clientKey(s.client))) sites.push({ client: s.client, site: s.site });
   }
   return sites.slice(0, 6);
+}
+
+/** Shift boards that are switched on, for "Add to a shift board" on the Create shift form. */
+export async function activeBoards() {
+  const { supabase } = await requireStaff();
+  const { data } = await supabase.from('boards').select('id,title').eq('active', true).order('title');
+  return data ?? [];
 }
 
 /** The team list for "Whose shift is this?", plus who usually looks after each client (whoever put on their last shift). */
@@ -846,7 +855,11 @@ async function createForBoard(supabase: Db, profile: Me, input: ShiftInput): Pro
     pay_rate: Math.round(input.pay * 100) / 100, heads: Math.round(input.heads), radius_miles: input.radius,
     ppe: input.ppe.filter((p) => (PPE_OPTIONS as readonly string[]).includes(p)), sent_by: input.forUser ?? profile.id, confirm_first: true,
   };
-  const { data: made, error } = await insertShifts(supabase, dates.map((shift_date) => ({ ...base, shift_date })), []);
+  // Every day picked, at every time given (the main time plus any extra ones), each its own shift on the board.
+  const times = [{ start: input.start, end: input.end }, ...(input.times ?? [])].filter((t, i, a) =>
+    /^\d{2}:\d{2}$/.test(t.start) && /^\d{2}:\d{2}$/.test(t.end) && a.findIndex((x) => x.start === t.start && x.end === t.end) === i).slice(0, 4);
+  const rows = dates.flatMap((shift_date) => times.map((t) => ({ ...base, shift_date, start_time: t.start, end_time: t.end })));
+  const { data: made, error } = await insertShifts(supabase, rows, []);
   if (error || !made?.length) return { ok: false, error: 'Couldn’t save the shift. Try again.' };
   const ids = (made as { id: string }[]).map((x) => x.id);
   if (input.signinSheet) await supabase.from('shifts').update({ signin_sheet: true }).in('id', ids);
@@ -854,7 +867,7 @@ async function createForBoard(supabase: Db, profile: Me, input: ShiftInput): Pro
   const from = (last?.position ?? -1) + 1;
   await supabase.from('board_shifts').upsert(ids.map((shift_id, i) => ({ board_id: boardId, shift_id, position: from + i })), { onConflict: 'board_id,shift_id' });
   await supabase.from('boards').update({ updated_at: new Date().toISOString() }).eq('id', boardId);
-  await audit(supabase, profile.id, 'shift.created', `Created ${base.client} shift${ids.length > 1 ? `s on ${ids.length} days` : ` (${shiftWhen(made[0] as DayRow)})`} on the "${b.title}" shift board, not texted`);
+  await audit(supabase, profile.id, 'shift.created', `Created ${base.client} shift${ids.length > 1 ? `s (${ids.length}: ${dates.length} day${dates.length === 1 ? '' : 's'} × ${times.length} time${times.length === 1 ? '' : 's'})` : ` (${shiftWhen(made[0] as DayRow)})`} on the "${b.title}" shift board, not texted`);
   revalidatePath('/shifts'); revalidatePath(`/boards/${boardId}`);
   redirect(`/boards/${boardId}?added=${ids.length}`);
 }
