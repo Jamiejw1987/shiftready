@@ -1,6 +1,8 @@
 {
   "regions": ["lhr1"],
   "crons": [
-    { "path": "/api/cron/reminders", "schedule": "0 17 * * *" }
+    { "path": "/api/cron/reminders", "schedule": "0 17 * * *" },
+    { "path": "/api/cron/fill-daily", "schedule": "0 20 * * *" },
+    { "path": "/api/cron/fill-weekly", "schedule": "0 7 * * 1" }
   ]
 }
