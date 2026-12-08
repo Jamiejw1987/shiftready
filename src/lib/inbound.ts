@@ -6,6 +6,7 @@ import { respondToOffer, type OfferAction } from './offerFlow';
 import { awaitingFor, answerBooking } from './confirm';
 import { shiftWhen } from './format';
 import { clockByText } from './clock';
+import { weeklyReplyPush } from './weeklyReplyPush';
 import {
   appUrl, replyInterested, REPLY_CLOSED, OPTED_IN_REPLY, OPTED_OUT_REPLY, replyAccepted, replyDeclined, replyFull, replyStandby, REPLY_HELP, REPLY_NO_OFFER, REPLY_ON_HOLD, REPLY_ATTENDED, replyClash, replyHours, confirmedReply, replyPassed, REPLY_HELD } from './texts';
 
@@ -172,6 +173,7 @@ export async function handleInbound(params: Record<string, string>): Promise<voi
     const now = new Date().toISOString();
     for (const m of open) await db.from('offers').update({ available: yes, available_at: now, responded_at: now, ...(yes ? { ppe_confirmed: true } : {}) }).eq('id', m.id);
     await db.from('audit_log').insert({ actor: null, action: 'offer.availability', detail: `${name} said they can do ${yes ? `all ${open.length} days` : 'none of the days'} of ${s.client} (by ${channel === 'whatsapp' ? 'WhatsApp' : 'text'})` });
+    await weeklyReplyPush(db, { tempId: t.id, name, seriesId: s.series_id, client: s.client, via: channel === 'whatsapp' ? 'WhatsApp' : 'text' });
     await reply(yes
       ? `Thanks ${t.first_name}, we've noted you can do all ${open.length} days of ${s.client}. You're not booked yet: we'll text you to confirm your days. To change your days: ${appUrl()}/s/${o.token} - Staff Selection`
       : `Thanks for letting us know, ${t.first_name}. - Staff Selection`);

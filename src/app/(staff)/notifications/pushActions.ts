@@ -17,11 +17,15 @@ export async function getPushKey(): Promise<string | null> {
 }
 
 /** This device's settings, if it's turned on. */
-export async function myPushDevice(endpoint: string): Promise<{ signins: boolean; missing: boolean } | null> {
+export async function myPushDevice(endpoint: string): Promise<{ signins: boolean; missing: boolean; weekly: boolean | null } | null> {
   const a = await admin();
   if (!a) return null;
-  const { data } = await createAdminClient().from('push_subscriptions').select('signins,missing').eq('endpoint', endpoint).eq('profile_id', a.profile.id).maybeSingle();
-  return data ?? null;
+  const db = createAdminClient();
+  const { data, error } = await db.from('push_subscriptions').select('signins,missing,weekly').eq('endpoint', endpoint).eq('profile_id', a.profile.id).maybeSingle();
+  if (!error) return data ?? null;
+  // Before supabase/2026-12-08b-weekly-reply-alerts.sql is run: weekly is null (shown as needing setup).
+  const { data: old } = await db.from('push_subscriptions').select('signins,missing').eq('endpoint', endpoint).eq('profile_id', a.profile.id).maybeSingle();
+  return old ? { ...old, weekly: null } : null;
 }
 
 export async function savePushDevice(sub: { endpoint: string; keys: { p256dh: string; auth: string } }, device: string): Promise<Result> {
@@ -36,11 +40,11 @@ export async function savePushDevice(sub: { endpoint: string; keys: { p256dh: st
   return { ok: true, message: 'Alerts are on for this device.' };
 }
 
-export async function setPushPrefs(endpoint: string, p: { signins: boolean; missing: boolean }): Promise<Result> {
+export async function setPushPrefs(endpoint: string, p: { signins: boolean; missing: boolean; weekly: boolean | null }): Promise<Result> {
   const a = await admin();
   if (!a) return { ok: false, error: 'Not allowed.' };
-  const { error } = await createAdminClient().from('push_subscriptions').update({ signins: p.signins, missing: p.missing }).eq('endpoint', endpoint).eq('profile_id', a.profile.id);
-  return error ? { ok: false, error: SETUP } : { ok: true, message: 'Saved.' };
+  const { error } = await createAdminClient().from('push_subscriptions').update({ signins: p.signins, missing: p.missing, ...(p.weekly === null ? {} : { weekly: p.weekly }) }).eq('endpoint', endpoint).eq('profile_id', a.profile.id);
+  return error ? { ok: false, error: p.weekly === null ? SETUP : 'Couldn’t save. Run supabase/2026-12-08b-weekly-reply-alerts.sql in Supabase first.' } : { ok: true, message: 'Saved.' };
 }
 
 export async function removePushDevice(endpoint: string): Promise<Result> {

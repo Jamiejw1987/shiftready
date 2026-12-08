@@ -1901,3 +1901,6 @@ alter table public.offers add column if not exists on_site_by uuid references pu
 
 -- Chase non-repliers on weekly shifts (2026-12-08-chase-weekly.sql).
 alter table public.offers add column if not exists chased_at timestamptz;
+
+-- Phone alert for replies to multi-day shifts (2026-12-08b-weekly-reply-alerts.sql).
+alter table public.push_subscriptions add column if not exists weekly boolean not null default true;

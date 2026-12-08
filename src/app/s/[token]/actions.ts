@@ -4,6 +4,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { respondToOffer, type OfferAction } from '@/lib/offerFlow';
 import { awaitingFor, answerBooking } from '@/lib/confirm';
 import { PASSED_OVER } from '@/lib/format';
+import { weeklyReplyPush } from '@/lib/weeklyReplyPush';
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -42,6 +43,7 @@ export async function setAvailability(token: string, offerIds: string[]) {
     await db.from('offers').update({ available, available_at: now, ppe_confirmed: available || undefined, responded_at: now }).eq('id', m.id);
   }
   await db.from('audit_log').insert({ actor: null, action: 'offer.availability', detail: `${t.first_name} ${t.last_name} said they can do ${yes} day${yes === 1 ? '' : 's'} of ${series.client}` });
+  await weeklyReplyPush(db, { tempId: o.temp_id, name: `${t.first_name} ${t.last_name}`, seriesId: series.series_id, client: series.client, via: 'link' });
   revalidatePath(`/s/${token}`);
   return { ok: true };
 }

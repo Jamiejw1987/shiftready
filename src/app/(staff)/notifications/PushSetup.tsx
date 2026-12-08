@@ -18,7 +18,7 @@ const deviceName = () => {
 export function PushSetup() {
   const [state, setState] = useState<State>('checking');
   const [endpoint, setEndpoint] = useState('');
-  const [prefs, setPrefs] = useState({ signins: true, missing: true });
+  const [prefs, setPrefs] = useState<{ signins: boolean; missing: boolean; weekly: boolean | null }>({ signins: true, missing: true, weekly: true });
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
 
@@ -50,7 +50,7 @@ export function PushSetup() {
       const j = sub.toJSON() as { endpoint: string; keys: { p256dh: string; auth: string } };
       const r = await savePushDevice(j, deviceName());
       setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! });
-      if (r.ok) { setEndpoint(j.endpoint); setPrefs({ signins: true, missing: true }); setState('on'); }
+      if (r.ok) { setEndpoint(j.endpoint); setPrefs((await myPushDevice(j.endpoint)) ?? { signins: true, missing: true, weekly: true }); setState('on'); }
     } catch {
       setMsg({ ok: false, text: 'This browser wouldn’t turn alerts on. On iPhone, open ShiftReady from your home screen first.' });
     }
@@ -69,8 +69,8 @@ export function PushSetup() {
 
   return (
     <section className="panel">
-      <h2>Sign-in alerts on your phone</h2>
-      <p className="lede">Admins only. A notification when someone signs in or out on a site tablet, and 15 minutes after each sign-in sheet shift starts, who’s in and who’s missing. Turn it on separately on each phone or computer.</p>
+      <h2>Alerts on your phone</h2>
+      <p className="lede">Admins only. A notification when someone signs in or out on a site tablet, 15 minutes after each sign-in sheet shift starts (who’s in and who’s missing), and when a temp replies to a multi-day shift. Turn it on separately on each phone or computer.</p>
       {state === 'checking' && <p className="note">Checking this device…</p>}
       {state === 'ios-home' && <p className="alert">On iPhone, alerts only work from the ShiftReady app on your home screen. In Safari tap Share, then <b>Add to Home Screen</b>, open ShiftReady from there, come back to this page and turn alerts on. (Needs iOS 16.4 or later.)</p>}
       {state === 'unsupported' && <p className="alert">This browser can’t show push alerts. Try Chrome, Edge or Safari, or on iPhone the ShiftReady app on your home screen.</p>}
@@ -81,6 +81,9 @@ export function PushSetup() {
           <p className="okmsg">Alerts are on for this device.</p>
           <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={prefs.signins} disabled={pending} onChange={(e) => save({ ...prefs, signins: e.target.checked })} /> Every sign in and sign out</label>
           <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={prefs.missing} disabled={pending} onChange={(e) => save({ ...prefs, missing: e.target.checked })} /> Who’s missing, 15 minutes after the start</label>
+          {prefs.weekly === null
+            ? <p className="note">Replies to multi-day shifts: run supabase/2026-12-08b-weekly-reply-alerts.sql in Supabase to turn these on.</p>
+            : <label className="chip" style={{ alignSelf: 'flex-start' }}><input type="checkbox" checked={prefs.weekly} disabled={pending} onChange={(e) => save({ ...prefs, weekly: e.target.checked })} /> Every reply to a multi-day shift (which days they can do)</label>}
           <div className="btnrow">
             <button className="btn ghost" disabled={pending} onClick={() => start(async () => { const r = await testPush(); setMsg({ ok: r.ok, text: r.ok ? r.message! : r.error! }); })}>Send a test alert</button>
             <button className="btn ghost" disabled={pending} onClick={turnOff}>Turn off on this device</button>
