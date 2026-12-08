@@ -1898,3 +1898,6 @@ alter table public.temps add column if not exists has_smartphone boolean;
 -- "On site" tick on the shift page (2026-12-03d-on-site.sql).
 alter table public.offers add column if not exists on_site_at timestamptz;
 alter table public.offers add column if not exists on_site_by uuid references public.profiles (id) on delete set null;
+
+-- Chase non-repliers on weekly shifts (2026-12-08-chase-weekly.sql).
+alter table public.offers add column if not exists chased_at timestamptz;

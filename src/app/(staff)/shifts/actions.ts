@@ -13,6 +13,7 @@ import { bookingsNear, clashes, overCap, capMessage, lastShifts } from '@/lib/cl
 import { shiftType, type ShiftType } from '@/lib/shiftType';
 import { seriesWhen, dayLabel } from '@/lib/series';
 import { randomUUID } from 'crypto';
+import { allRows } from '@/lib/allRows';
 import { siteResolver, clientKey, postcodeKey } from '@/lib/siteNames';
 import { workHistory } from '@/lib/workHistory';
 import { afterBookingChange, blockedFor, clientAudit, scoresFor } from '@/lib/clients';
@@ -774,6 +775,82 @@ export async function seriesBook(seriesId: string, offerIds: string[], ask = tru
     ok: true,
     message: `${people.length} ${people.length === 1 ? 'person' : 'people'} booked and ${ask ? 'asked to confirm' : 'texted'}${res.failed ? ` (${res.failed} texts failed)` : ''}.${skipped.length ? ` Not booked: ${[...new Set(skipped)].join('; ')}.` : ''}`,
   };
+}
+
+const CHASE_GAP_HOURS = 12;
+const CHASE_SQL = 'Run supabase/2026-12-08-chase-weekly.sql in Supabase first.';
+
+type ChaseTarget = { tempId: string; first: string; last: string; mobile: string; token: string; dayIds: string[]; chasedAt: string | null };
+
+/**
+ * Who a chase would go to on a weekly shift: sent the offer, haven't said which days they can do (or no to all),
+ * aren't booked, are active, and still have upcoming days on it. Anyone chased in the last 12 hours is held back.
+ */
+async function chaseTargets(supabase: Db, seriesId: string) {
+  const { error: missing } = await supabase.from('offers').select('chased_at').limit(1);
+  if (missing) throw new Error(CHASE_SQL);
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Europe/London' });
+  const { data: all } = await supabase.from('shifts').select('*').eq('series_id', seriesId).order('shift_date');
+  const days = (all ?? []) as DayRow[];
+  const live = new Set(days.filter((d) => d.status !== 'cancelled' && d.shift_date >= today).map((d) => d.id));
+  const offers = await allRows<{ id: string; shift_id: string; temp_id: string; token: string; status: string; available: boolean | null; decline_reason: string | null; chased_at: string | null; temps: { first_name: string; last_name: string; mobile: string; status: string } | null }>(
+    () => supabase.from('offers').select('id,shift_id,temp_id,token,status,available,decline_reason,chased_at,temps(first_name,last_name,mobile,status)').in('shift_id', days.map((d) => d.id)).order('id'));
+  const dateOf = new Map(days.map((d) => [d.id, d.shift_date]));
+  const replied = new Set<string>();
+  const byTemp = new Map<string, ChaseTarget>();
+  for (const o of offers) {
+    if (o.available !== null || o.status === 'accepted' || o.status === 'noshow' || o.status === 'standby' || (o.status === 'declined' && o.decline_reason !== 'Removed by office' && o.decline_reason !== PASSED_OVER)) replied.add(o.temp_id);
+    if (!live.has(o.shift_id) || o.status !== 'sent' || !o.temps || o.temps.status !== 'active') continue;
+    const cur = byTemp.get(o.temp_id);
+    if (cur) {
+      cur.dayIds.push(o.shift_id);
+      if (o.chased_at && (!cur.chasedAt || o.chased_at > cur.chasedAt)) cur.chasedAt = o.chased_at;
+      if ((dateOf.get(o.shift_id) ?? '') < (dateOf.get(cur.dayIds[0]) ?? '')) cur.token = o.token;
+    } else {
+      byTemp.set(o.temp_id, { tempId: o.temp_id, first: o.temps.first_name, last: o.temps.last_name, mobile: o.temps.mobile, token: o.token, dayIds: [o.shift_id], chasedAt: o.chased_at });
+    }
+  }
+  const waiting = [...byTemp.values()].filter((t) => !replied.has(t.tempId)).sort((a, b) => a.first.localeCompare(b.first));
+  const cutoff = new Date(Date.now() - CHASE_GAP_HOURS * 36e5).toISOString();
+  return { days, waiting, ready: waiting.filter((t) => !t.chasedAt || t.chasedAt < cutoff) };
+}
+
+/** Numbers and names for the chase panel on a weekly shift. */
+export async function chaseInfo(seriesId: string) {
+  const { supabase } = await requireStaff();
+  try {
+    const { waiting, ready } = await chaseTargets(supabase, seriesId);
+    const readyIds = new Set(ready.map((t) => t.tempId));
+    return { ok: true as const, people: waiting.map((t) => ({ id: t.tempId, name: `${t.first} ${t.last}`, mobile: displayMobile(t.mobile), chasedAt: t.chasedAt, ready: readyIds.has(t.tempId) })) };
+  } catch {
+    return { ok: false as const, error: CHASE_SQL };
+  }
+}
+
+/**
+ * Texts everyone on a weekly shift who hasn't replied yet, asking them which days they can do.
+ * {first} = first name, {days} = the days they were offered, {link} = their own link to pick days.
+ */
+export async function seriesChase(seriesId: string, body: string) {
+  const { supabase, profile } = await requireStaff();
+  const text = body.trim();
+  if (!/\{link\}/.test(text)) return { ok: false, error: 'Keep {link} in the message: it becomes each person’s own link to pick their days.' };
+  if (text.length > 600) return { ok: false, error: 'Keep the message under 600 characters.' };
+  let t0: Awaited<ReturnType<typeof chaseTargets>>;
+  try { t0 = await chaseTargets(supabase, seriesId); } catch { return { ok: false, error: CHASE_SQL }; }
+  const { days, waiting, ready } = t0;
+  if (!days.length) return { ok: false, error: 'Shift not found.' };
+  if (!ready.length) return { ok: false, error: waiting.length ? `Everyone who hasn’t replied was chased in the last ${CHASE_GAP_HOURS} hours.` : 'Everyone has replied.' };
+  const s0 = days[0];
+  const res = await sendMany(ready, (t) => sendToTemp({ db: supabase, temp: { id: t.tempId, mobile: t.mobile }, kind: 'chase', sentBy: profile.id,
+    body: text.replace(/\{first\}/g, t.first).replace(/\{days\}/g, seriesWhen(days.filter((d) => t.dayIds.includes(d.id)))).replace(/\{client\}/g, s0.client).replace(/\{link\}/g, `${appUrl()}/s/${t.token}`) }));
+  const now = new Date().toISOString();
+  for (let i = 0; i < ready.length; i += 200) {
+    await supabase.from('offers').update({ chased_at: now }).in('shift_id', days.map((d) => d.id)).in('temp_id', ready.slice(i, i + 200).map((t) => t.tempId)).eq('status', 'sent');
+  }
+  await audit(supabase, profile.id, 'shift.series_chased', `Chased ${res.sent} temps who hadn’t replied to ${s0.client} weekly shift (${seriesWhen(days)})`);
+  revalidatePath(`/shifts/series/${seriesId}`);
+  return { ok: true, message: `Chase text sent to ${res.sent}${res.failed ? `. ${res.failed} failed` : ''}${res.off ? `. ${res.off} not sent: messages switched off` : ''}.` };
 }
 
 /** Cancels every remaining day of a weekly shift. Booked temps get one text listing the days they no longer need to attend. */

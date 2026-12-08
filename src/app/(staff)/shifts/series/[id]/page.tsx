@@ -8,6 +8,8 @@ import { seriesWhen, dayShort } from '@/lib/series';
 import { AutoRefresh } from '../../[id]/BoardActions';
 import { WeekGrid, SeriesSendMore } from './WeekGrid';
 import { WeekActions } from './WeekActions';
+import { ChasePanel } from './ChasePanel';
+import { chaseInfo } from '../../actions';
 
 export const dynamic = 'force-dynamic';
 
@@ -40,6 +42,8 @@ export default async function SeriesBoard({ params, searchParams }: { params: { 
     id: d.id, label: dayShort(d.shift_date), heads: d.heads, cancelled: d.status === 'cancelled', past: d.shift_date < today,
     booked: offers.filter((o) => o.shift_id === d.id && o.status === 'accepted').length,
   }));
+  const chase = await chaseInfo(params.id);
+  const upcoming = days.filter((d) => d.status !== 'cancelled' && d.shift_date >= today);
   const open = cols.some((c) => !c.cancelled && !c.past && c.booked < c.heads);
 
   return (
@@ -55,6 +59,7 @@ export default async function SeriesBoard({ params, searchParams }: { params: { 
         {searchParams.sent && <p className="okmsg">Offer sent to {searchParams.sent} temps (one text each for all the days){Number(searchParams.failed) ? `. ${searchParams.failed} failed` : ''}. Their days appear below as they reply.</p>}
         <p className="note">{repliedTemps.size} of {askedTemps.size} temps have replied{waiting ? `, ${waiting} still to reply` : ''}. Tick the days you want each person on, then book them: each person gets one text listing their days.</p>
         <WeekGrid seriesId={params.id} cols={cols} rows={rows} />
+        {upcoming.length > 0 && <ChasePanel seriesId={params.id} people={chase.ok ? chase.people : []} error={chase.ok ? undefined : chase.error} sampleDays={seriesWhen(upcoming)} />}
         {open && <SeriesSendMore seriesId={params.id} radius={Number(s0.radius_miles)} />}
         <div className="bar">
           <span className="note">{cols.every((c) => c.cancelled) ? 'This week has been cancelled.' : ''}</span>
