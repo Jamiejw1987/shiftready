@@ -9,6 +9,9 @@ import { AutoRefresh } from '../../[id]/BoardActions';
 import { WeekGrid, SeriesSendMore } from './WeekGrid';
 import { WeekActions } from './WeekActions';
 import { ChasePanel } from './ChasePanel';
+import { ShareJob } from '@/components/ShareJob';
+import { CopyButton } from '@/components/Copy';
+import { appUrl } from '@/lib/texts';
 import { chaseInfo } from '../../actions';
 
 export const dynamic = 'force-dynamic';
@@ -59,6 +62,16 @@ export default async function SeriesBoard({ params, searchParams }: { params: { 
         {searchParams.sent && <p className="okmsg">Offer sent to {searchParams.sent} temps (one text each for all the days){Number(searchParams.failed) ? `. ${searchParams.failed} failed` : ''}. Their days appear below as they reply.</p>}
         <p className="note">{repliedTemps.size} of {askedTemps.size} temps have replied{waiting ? `, ${waiting} still to reply` : ''}. Tick the days you want each person on, then book them: each person gets one text listing their days.</p>
         <WeekGrid seriesId={params.id} cols={cols} rows={rows} />
+        {upcoming.length > 0 && (
+          <div className="compose" style={{ marginTop: 14, marginBottom: 0 }}>
+            <h3 style={{ margin: 0 }}>Link for anyone</h3>
+            <p className="note" style={{ margin: 0 }}>Send this from your phone (WhatsApp, groups, texts). People enter their mobile and we text them their own link to pick days, so their answers land on the grid above. Anyone not registered is sent to register.</p>
+            <div className="btnrow">
+              <ShareJob url={`${appUrl()}/week/${params.id}`} text={`${s0.client} shifts, ${seriesWhen(upcoming)}, £${Number(s0.pay_rate).toFixed(2)}/hr. Tap to pick your days:`} label="Share shift link" className="btn blue" />
+              <CopyButton text={`${appUrl()}/week/${params.id}`} label="Copy link" className="btn ghost" />
+            </div>
+          </div>
+        )}
         {upcoming.length > 0 && <ChasePanel seriesId={params.id} people={chase.ok ? chase.people : []} error={chase.ok ? undefined : chase.error} sampleDays={seriesWhen(upcoming)} />}
         {open && <SeriesSendMore seriesId={params.id} radius={Number(s0.radius_miles)} />}
         <div className="bar">
