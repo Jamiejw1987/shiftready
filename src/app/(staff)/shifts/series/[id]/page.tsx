@@ -30,8 +30,8 @@ export default async function SeriesBoard({ params, searchParams }: { params: { 
   const askedTemps = new Set<string>(), repliedTemps = new Set<string>();
   for (const o of offers) {
     askedTemps.add(o.temp_id);
-    if (o.available !== null || o.status === 'accepted') repliedTemps.add(o.temp_id);
-    if (!(o.available || o.status === 'accepted')) continue;
+    if (o.available !== null || o.status === 'accepted' || o.status === 'declined') repliedTemps.add(o.temp_id);
+    if (!((o.available && o.status !== 'declined' && o.status !== 'noshow') || o.status === 'accepted')) continue;
     const p = people.get(o.temp_id) ?? { id: o.temp_id, name: o.temps ? `${o.temps.first_name} ${o.temps.last_name}` : 'Deleted temp', mobile: o.temps ? displayMobile(o.temps.mobile) : '', miles: o.distance_miles, cells: {} };
     p.cells[o.shift_id] = { offerId: o.id, status: o.status, available: o.available, awaiting: o.awaiting_confirm };
     people.set(o.temp_id, p);

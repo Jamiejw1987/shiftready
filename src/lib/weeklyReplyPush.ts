@@ -2,7 +2,6 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { pushAdmins } from './push';
 import { dayShort } from './series';
-import { PASSED_OVER } from './format';
 
 /**
  * Phone alert to admins when a temp answers a weekly (multi-day) shift: which days they can do,
@@ -22,7 +21,7 @@ export async function weeklyReplyPush(db: SupabaseClient, a: { tempId: string; n
     const asked = new Set<string>(), replied = new Set<string>();
     for (const o of list) {
       asked.add(o.temp_id);
-      if (o.available !== null || ['accepted', 'noshow', 'standby'].includes(o.status) || (o.status === 'declined' && o.decline_reason !== 'Removed by office' && o.decline_reason !== PASSED_OVER)) replied.add(o.temp_id);
+      if (o.available !== null || ['accepted', 'noshow', 'standby', 'declined'].includes(o.status)) replied.add(o.temp_id);
     }
     const waiting = asked.size - replied.size;
     const what = yes.length ? `Can do ${yes.length} of ${mine.length} day${mine.length === 1 ? '' : 's'}: ${yes.map(dayShort).join(', ')}` : 'Can’t do any of the days';

@@ -853,6 +853,28 @@ export async function seriesChase(seriesId: string, body: string) {
   return { ok: true, message: `Chase text sent to ${res.sent}${res.failed ? `. ${res.failed} failed` : ''}${res.off ? `. ${res.off} not sent: messages switched off` : ''}.` };
 }
 
+/**
+ * Clears someone off a weekly shift without texting them: every day they're not booked on is passed over, so they
+ * drop off the week grid, won't be chased, and can't pick those days again. Days they're already booked on stay
+ * (take them off those from the day's own page). Nothing counts against them and they still get other shifts.
+ */
+export async function seriesPassOver(seriesId: string, tempId: string) {
+  const { supabase, profile } = await requireStaff();
+  const db = createAdminClient();
+  const { data: days } = await db.from('shifts').select('id,client,shift_date,start_time,end_time').eq('series_id', seriesId).order('shift_date');
+  if (!days?.length) return { ok: false, error: 'Shift not found.' };
+  const { data: mine } = await db.from('offers').select('id,status').eq('temp_id', tempId).in('shift_id', days.map((d) => d.id));
+  const clear = (mine ?? []).filter((o) => ['sent', 'interested', 'standby', 'alerts'].includes(o.status)).map((o) => o.id);
+  const kept = (mine ?? []).filter((o) => o.status === 'accepted').length;
+  if (!clear.length) return { ok: false, error: kept ? 'They’re booked on every day they had. Take them off from each day’s page.' : 'They’re already off this shift.' };
+  const { error } = await db.from('offers').update({ status: 'declined', decline_reason: PASSED_OVER, standby_at: null, awaiting_confirm: false }).in('id', clear);
+  if (error) return { ok: false, error: 'Couldn’t update. Try again.' };
+  const { data: t } = await db.from('temps').select('first_name,last_name').eq('id', tempId).maybeSingle();
+  await audit(supabase, profile.id, 'offer.passed_over', `Cleared ${t?.first_name} ${t?.last_name} off ${days[0].client} weekly shift (${seriesWhen(days)}). Not told.`);
+  revalidatePath(`/shifts/series/${seriesId}`);
+  return { ok: true, message: `${t?.first_name ?? 'They'} cleared off. They weren’t texted.${kept ? ` They’re still booked on ${kept} day${kept === 1 ? '' : 's'}: take them off from the day’s page if needed.` : ''}` };
+}
+
 /** Cancels every remaining day of a weekly shift. Booked temps get one text listing the days they no longer need to attend. */
 export async function seriesCancel(seriesId: string) {
   const { supabase, profile } = await requireStaff();

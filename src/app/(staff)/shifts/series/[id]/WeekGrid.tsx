@@ -2,7 +2,7 @@
 import Link from 'next/link';
 import { useEffect, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
-import { seriesBook, seriesSendMore, seriesPreviewMore } from '../../actions';
+import { seriesBook, seriesSendMore, seriesPreviewMore, seriesPassOver } from '../../actions';
 import { RecipientPicker, type PickTemp } from '@/components/RecipientPicker';
 
 type Col = { id: string; label: string; heads: number; booked: number; cancelled: boolean; past: boolean };
@@ -14,6 +14,7 @@ export function WeekGrid({ seriesId, cols, rows }: { seriesId: string; cols: Col
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [ask, setAsk] = useState(true);
+  const [clearing, setClearing] = useState<string | null>(null);
   const toggle = (id: string) => setSel((x) => { const n = new Set(x); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const people = new Set(rows.filter((r) => Object.values(r.cells).some((c) => sel.has(c.offerId))).map((r) => r.id)).size;
   const pickRow = (r: Row) => setSel((x) => {
@@ -53,7 +54,25 @@ export function WeekGrid({ seriesId, cols, rows }: { seriesId: string; cols: Col
                     </td>
                   );
                 })}
-                <td><button className="btn ghost small" onClick={() => pickRow(r)}>All their days</button></td>
+                <td style={{ whiteSpace: 'nowrap' }}>
+                  {clearing === r.id ? (
+                    <span className="btnrow" style={{ flexWrap: 'nowrap' }}>
+                      <button className="btn ghost small" onClick={() => setClearing(null)}>Back</button>
+                      <button className="btn small" style={{ background: 'var(--bad)' }} disabled={pending} onClick={() => start(async () => {
+                        const res = await seriesPassOver(seriesId, r.id);
+                        setMsg({ ok: res.ok, text: res.ok ? res.message! : res.error! });
+                        setClearing(null);
+                        setSel((x) => { const n = new Set(x); Object.values(r.cells).forEach((c) => n.delete(c.offerId)); return n; });
+                        router.refresh();
+                      })}>Yes, clear off</button>
+                    </span>
+                  ) : (
+                    <span className="btnrow" style={{ flexWrap: 'nowrap' }}>
+                      <button className="btn ghost small" onClick={() => pickRow(r)}>All their days</button>
+                      <button className="btn ghost small" title="Take them off this week without texting them. They still get other shifts." onClick={() => { setMsg(null); setClearing(r.id); }}>Clear off</button>
+                    </span>
+                  )}
+                </td>
               </tr>
             ))}
             {!rows.length && <tr><td colSpan={cols.length + 2} className="note">Nobody has said they’re free yet. Replies appear here automatically.</td></tr>}
