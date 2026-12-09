@@ -109,6 +109,12 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .wkr{display:grid;grid-template-columns:150px minmax(0,1fr) 64px;gap:10px;align-items:center;font-size:14px}
 .wkr .t{height:22px;background:var(--bsoft);border-radius:5px;position:relative;overflow:hidden}
 .wkr .t i{position:absolute;inset:0 auto 0 0;background:var(--b);border-radius:5px}
+.wkpick{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-bottom:16px}
+.wkpick .grow{flex:1}
+.wsel{font-size:12.5px;font-weight:600;color:var(--mute)}
+.wsel select,.wsel input{min-height:42px;color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+@media print{.top,.part,.tabs,.foot,.toast,.wkpick,.stripe{display:none!important}body{background:#fff}.sec:not(#reports){display:none!important}#reports{display:block!important}}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:10px;margin-bottom:18px}
 .shl{display:grid;grid-template-columns:repeat(auto-fit,minmax(13em,1fr));gap:10px}
 .shc{text-align:left;font:inherit;color:inherit;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer}
@@ -276,12 +282,22 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 </section>
 
 <section class="sec" id="reports" hidden>
-  <div class="head"><div><h2>Fill rate held above 96% this week</h2><div class="sub">Week to date across all Evri and DHL sites</div></div><button class="btn" id="export">Email me this report</button></div>
+  <div class="head"><div><h2 id="rp-h"></h2><div class="sub" id="rp-s"></div></div></div>
+  <div class="wkpick">
+    <button class="btn" id="rp-prev" aria-label="Previous week">‹ Previous</button>
+    <label class="wsel">Week starting (Monday)<select id="rp-w"></select></label>
+    <label class="wsel">Or pick any date<input type="date" id="rp-d"></label>
+    <button class="btn" id="rp-next" aria-label="Next week">Next ›</button>
+    <span class="grow"></span>
+    <button class="btn" id="rp-csv">Download CSV</button>
+    <button class="btn pri" id="rp-pdf">Print or save PDF</button>
+  </div>
   <div class="cards" id="rcards"></div>
   <div class="row">
     <div class="panel"><h3 style="font-size:17px;margin-bottom:14px">Requested vs delivered by site</h3><div class="wk" id="wk"></div></div>
-    <div class="panel"><h3 style="font-size:17px;margin-bottom:14px">Daily fill %</h3><div class="wk" id="days"></div></div>
+    <div class="panel"><h3 style="font-size:17px;margin-bottom:14px">Daily fill %, Monday to Sunday</h3><div class="wk" id="days"></div></div>
   </div>
+  <div class="panel scroll" style="margin-top:20px"><h3 style="font-size:17px;margin-bottom:10px">Site breakdown</h3><table><thead><tr><th>Site</th><th class="tn">Requested</th><th class="tn">Delivered</th><th class="tn">Fill</th><th class="tn">No-shows</th><th class="tn">Hours</th></tr></thead><tbody id="rp-t"></tbody></table></div>
 </section>
 <section class="sec" id="growth" hidden>
   <div class="head"><div><h2>Our plan to grow with Evri and DHL in 2027</h2><div class="sub">What we're building, and what it means for your sites, from January onwards. Proposed plan, to agree together.</div></div></div>
@@ -445,13 +461,39 @@ $("#ppl").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)
  if(b.dataset.no){const p=ppl[b.dataset.no];p.no=!p.no;log(p.no?`${p.n} flagged: won't be booked at Evri/DHL sites`:`${p.n} reinstated`);toast(p.no?"They won't be sent again":"Reinstated")}
  drawPpl()});
 
-// reports
-const wk=[["Evri Coventry Hub",920,897],["DHL Rowley Road",610,598],["DHL Coventry CV8",540,512],["Evri Magna Park",310,301]];
-const tot=wk.reduce((a,w)=>[a[0]+w[1],a[1]+w[2]],[0,0]);
-$("#rcards").innerHTML=[[tot[0].toLocaleString(),"Shifts requested"],[tot[1].toLocaleString(),"Delivered"],[(tot[1]/tot[0]*100).toFixed(1)+"%","Fill rate"],["2.1%","No-shows, down 1.4 pts"],["18,940","Hours worked"]].map(k=>`<div class="kpi" style="background:var(--card);border-color:var(--line)"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
-$("#wk").innerHTML=wk.map(w=>`<div class="wkr"><span>${esc(w[0])}</span><div class="t" title="${w[2]} of ${w[1]}"><i style="width:${w[2]/920*100}%"></i></div><span class="tn">${(w[2]/w[1]*100).toFixed(0)}%</span></div>`).join("");
-$("#days").innerHTML=[["Mon",97],["Tue",98],["Wed",95],["Thu",97],["Fri",96]].map(d=>`<div class="wkr" style="grid-template-columns:44px minmax(0,1fr) 48px"><span>${d[0]}</span><div class="t"><i style="width:${d[1]}%;background:${d[1]<96?"var(--r)":"var(--b)"}"></i></div><span class="tn">${d[1]}%</span></div>`).join("");
-$("#export").onclick=()=>toast("Weekly report scheduled for Monday 8am (demo)");
+// reports: any Monday-to-Sunday week, figures made up per week (sample data)
+const DAY=864e5,iso=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const monday=d=>{const x=new Date(d.getFullYear(),d.getMonth(),d.getDate(),12);x.setDate(x.getDate()-((x.getDay()+6)%7));return x};
+const thisMon=monday(now);let rpMon=new Date(thisMon);
+const rsites=[["Evri Coventry Hub",130],["DHL Rowley Road",88],["DHL Coventry CV8",78],["Evri Magna Park",45]];
+function rnd(seed){let v=seed%2147483647;if(v<=0)v+=2147483646;return()=>(v=v*16807%2147483647)/2147483647}
+function weekData(mon){const r=rnd(Math.round(mon.getTime()/DAY)*7919),cur=+mon==+thisMon,lastDay=cur?(now.getDay()+6)%7:6;
+ const days=[...Array(7)].map((_,i)=>i>lastDay?null:{d:new Date(mon.getTime()+i*DAY),pct:93+r()*6.5});
+ const sites=rsites.map(([n,base])=>{let rq=0,dl=0;days.forEach(d=>{if(!d)return;const q=Math.round(base*(.85+r()*.3)*(d.d.getDay()%6==0?.7:1));rq+=q;dl+=Math.min(q,Math.round(q*d.pct/100*(.955+r()*.06)))});const ns=Math.round(dl*(.012+r()*.025));return{n,rq,dl,ns,hrs:dl*8}});
+ return{days,sites,cur,lastDay}}
+const fmtD=d=>d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
+function drawReport(){const W=weekData(rpMon),sun=new Date(rpMon.getTime()+6*DAY);
+ const t=W.sites.reduce((a,x)=>({rq:a.rq+x.rq,dl:a.dl+x.dl,ns:a.ns+x.ns,hrs:a.hrs+x.hrs}),{rq:0,dl:0,ns:0,hrs:0});
+ const fill=t.dl/t.rq*100,prev=weekData(new Date(rpMon.getTime()-7*DAY)),pt=prev.sites.reduce((a,x)=>({rq:a.rq+x.rq,dl:a.dl+x.dl}),{rq:0,dl:0}),pf=pt.dl/pt.rq*100,ch=fill-pf;
+ $("#rp-h").textContent=`Fill rate ${fill.toFixed(1)}% for the week`;
+ $("#rp-s").textContent=`Monday ${fmtD(rpMon)} to Sunday ${fmtD(sun)}${W.cur?" · week to date":""} · all Evri and DHL sites`;
+ $("#rcards").innerHTML=[[t.rq.toLocaleString(),"Shifts requested"],[t.dl.toLocaleString(),"Delivered"],[fill.toFixed(1)+"%",`Fill rate, ${ch>=0?"up":"down"} ${Math.abs(ch).toFixed(1)} pts on last week`],[(t.ns/t.dl*100).toFixed(1)+"%","No-show rate"],[t.hrs.toLocaleString(),"Hours worked"]].map(k=>`<div class="kpi" style="background:var(--card);border-color:var(--line)"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
+ const mx=Math.max(...W.sites.map(x=>x.rq));
+ $("#wk").innerHTML=W.sites.map(x=>`<div class="wkr"><span>${esc(x.n)}</span><div class="t" title="${x.dl} of ${x.rq}"><i style="width:${x.dl/mx*100}%"></i></div><span class="tn">${(x.dl/x.rq*100).toFixed(0)}%</span></div>`).join("");
+ $("#days").innerHTML=W.days.map((d,i)=>`<div class="wkr" style="grid-template-columns:44px minmax(0,1fr) 48px"><span>${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]}</span><div class="t">${d?`<i style="width:${d.pct}%;background:${d.pct<96?"var(--r)":"var(--b)"}"></i>`:""}</div><span class="tn">${d?d.pct.toFixed(0)+"%":"–"}</span></div>`).join("");
+ $("#rp-t").innerHTML=W.sites.map(x=>`<tr><td>${esc(x.n)}</td><td class="tn">${x.rq}</td><td class="tn">${x.dl}</td><td class="tn">${(x.dl/x.rq*100).toFixed(1)}%</td><td class="tn">${x.ns}</td><td class="tn">${x.hrs.toLocaleString()}</td></tr>`).join("")+`<tr style="font-weight:600"><td>All sites</td><td class="tn">${t.rq.toLocaleString()}</td><td class="tn">${t.dl.toLocaleString()}</td><td class="tn">${fill.toFixed(1)}%</td><td class="tn">${t.ns}</td><td class="tn">${t.hrs.toLocaleString()}</td></tr>`;
+ $("#rp-w").value=iso(rpMon);$("#rp-d").value=iso(rpMon);$("#rp-next").disabled=+rpMon>=+thisMon;
+ return{W,t,sun}}
+$("#rp-w").innerHTML=[...Array(26)].map((_,i)=>{const m=new Date(thisMon.getTime()-i*7*DAY);return `<option value="${iso(m)}">${i==0?"This week · ":""}${fmtD(m)}</option>`}).join("");
+const setWeek=d=>{let m=monday(d);if(+m>+thisMon)m=new Date(thisMon);rpMon=m;if(![...$("#rp-w").options].some(o=>o.value==iso(m))){const o=document.createElement("option");o.value=iso(m);o.textContent=fmtD(m);$("#rp-w").append(o)}drawReport()};
+$("#rp-w").onchange=e=>setWeek(new Date(e.target.value+"T12:00"));
+$("#rp-d").onchange=e=>{if(e.target.value)setWeek(new Date(e.target.value+"T12:00"))};
+$("#rp-prev").onclick=()=>setWeek(new Date(rpMon.getTime()-7*DAY));
+$("#rp-next").onclick=()=>setWeek(new Date(rpMon.getTime()+7*DAY));
+$("#rp-csv").onclick=()=>{const {W,t}=drawReport(),rows=[["Site","Requested","Delivered","Fill %","No-shows","Hours"],...W.sites.map(x=>[x.n,x.rq,x.dl,(x.dl/x.rq*100).toFixed(1),x.ns,x.hrs]),["All sites",t.rq,t.dl,(t.dl/t.rq*100).toFixed(1),t.ns,t.hrs]];
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"}));a.download=`Evri-DHL-weekly-report-w-c-${iso(rpMon)}.csv`;document.body.append(a);a.click();a.remove();toast("Weekly report downloaded")};
+$("#rp-pdf").onclick=()=>{try{window.print()}catch(e){}toast("Choose Save as PDF to keep a copy")};
+drawReport();
 
 // growth
 const road=[["January","#ffcc00","#1a1400","Go live",["Partner portal live for Coventry, Rowley Road and Magna Park","Live board for Craig and Shane","Shift requests and numbers in the app"]],["Feb to Mar","#d40511","#fff","Paperless sites",["Inductions e-signed before day one","QR clock-in with selfie and signature","Digital sign-in sheets to site admins"]],["Apr to Jun","#0067c5","#fff","Scale up",["Dedicated on-site coordinator","Weekly availability forecasts per site pool","Hours linked to Joined Up"]],["Jul onwards","#0b0f17","#fff","Nationwide",["New Evri and DHL depots added as you need them","Local worker pools for each region","Ready for peak, planned months ahead"]]];
