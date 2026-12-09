@@ -91,6 +91,21 @@ main{padding-block:24px 56px}
 .bar .rq{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
 .nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:12.5px;color:var(--mute)}
 .nums b{display:block;font:600 20px Outfit;color:var(--ink);font-variant-numeric:tabular-nums}
+.uprow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) auto;gap:10px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.uprow b{font-family:Outfit;font-size:15px}
+.uprow .mini{height:10px;border-radius:5px;background:var(--bsoft);position:relative;overflow:hidden}
+.uprow .mini i{position:absolute;inset:0 auto 0 0;background:var(--b)}
+.uprow .btn{font-size:12.5px;padding:5px 10px;min-height:34px}
+@media(max-width:640px){.uprow{grid-template-columns:minmax(0,1fr) auto}.uprow .mini{grid-column:1/-1;order:3}}
+.chk{display:flex!important;gap:8px;align-items:flex-start;font-weight:500}
+.chk input{width:18px;height:18px;margin-top:2px;flex:0 0 auto}
+.issue{margin-top:14px;border:1.5px solid var(--r);border-radius:10px;padding:14px;display:grid;gap:10px;background:var(--bg)}
+.gate{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-bottom:6px}
+.gcard{border:1px solid var(--line);border-radius:10px;padding:10px;background:var(--bg);text-align:center;font-size:13px}
+.gcard svg{width:88px;height:88px;border-radius:50%;display:block;margin:0 auto 6px}
+.gcard b{display:block;font-size:14px}
+.pav{width:30px;height:30px;border-radius:50%;vertical-align:middle;margin-right:8px}
+.flag{background:color-mix(in srgb,var(--r) 14%,transparent);color:var(--r)}
 .xnote{font-size:12.5px;color:var(--b);background:var(--bsoft);border-radius:6px;padding:6px 9px;margin-top:8px}
 .nums .xon b{color:var(--g)}
 .site .act{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
@@ -221,6 +236,7 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="live"><i></i>Live</span><button class="btn" id="tick">Simulate next 15 min</button></div></div>
       <div class="board" id="sites"></div>
       <div class="key"><span><i style="background:var(--b)"></i>On site</span><span><i style="background:var(--bsoft)"></i>Booked</span><span><i style="background:var(--ink);width:3px"></i>Requested</span></div>
+      <div class="panel" id="upcoming" style="margin-top:16px" hidden><div class="head" style="margin-bottom:8px"><div><h3 style="font-size:18px">Coming up at your site</h3><div class="sub">The next two days, so you can act early instead of finding out at shift start.</div></div></div><div id="up-rows"></div></div>
     </div>
     <aside class="feed"><h3>Activity</h3><ul id="feed"></ul></aside>
   </div>
@@ -229,7 +245,8 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 <section class="sec" id="request" hidden>
   <div class="row">
     <div class="panel">
-      <div class="head"><h2>Request a shift</h2></div>
+      <div class="head"><h2>Request staff</h2><button class="btn" type="button" id="rep">Repeat last week</button></div>
+      <div id="rep-done" class="nbdone" hidden style="margin:-4px 0 14px"></div>
       <form id="rq">
         <label>Site<select id="r-site"></select></label>
         <label>Shift<select id="r-shift"><option>Days 11:00–19:00</option><option>Afters 14:00–22:00</option><option>Nights 18:30–03:00</option></select></label>
@@ -238,6 +255,7 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
         <label>Role<select id="r-role"><option>Parcel sorter</option><option>Loader / unloader</option><option>Hub operative</option><option>Team leader</option></select></label>
         <label>Report to<input id="r-to" value="Gatehouse, ask for shift manager"></label>
         <label class="full">Notes for SSUK<textarea id="r-note" rows="2">Peak volume, need inducted workers only</textarea></label>
+        <label class="full chk"><input type="checkbox" id="r-standing"> Repeat this every week (standing order). We book it automatically until you change or stop it.</label>
         <div class="full"><button class="btn pri" type="submit">Send request</button></div>
       </form>
     </div>
@@ -290,9 +308,16 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
   <div class="shl" id="shlist"></div>
   <div class="panel" id="shview" style="margin-top:16px">
     <div class="head" style="margin-bottom:10px"><div><h3 id="sh-t" style="font-size:20px"></h3><div class="sub" id="sh-m"></div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="clockone">Watch a worker sign in</button><button class="btn" id="prev">View printable sheet</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="gatev">Gatehouse photos</button><button class="btn" id="clockone">Watch a worker sign in</button><button class="btn" id="prev">View printable sheet</button></div></div>
     <div class="chips" id="sh-c"></div>
-    <div class="scroll"><table><thead><tr><th>Worker</th><th>Status</th><th>In</th><th>Out</th><th>Signature</th></tr></thead><tbody id="sheetrows"></tbody></table></div>
+    <div class="scroll"><table><thead><tr><th>Worker</th><th>Status</th><th>In</th><th>Out</th><th>Signature</th><th id="th-act"></th></tr></thead><tbody id="sheetrows"></tbody></table></div>
+    <div class="gate" id="gate" hidden></div>
+    <div class="issue" id="issue" hidden><b id="is-who"></b>
+      <label>What happened<select id="is-r"><option>Arrived late</option><option>Left early</option><option>Safety concern</option><option>Behaviour</option><option>Not suited to the role</option><option>Other</option></select></label>
+      <label>Details<textarea id="is-x" rows="2" placeholder="What happened, and when"></textarea></label>
+      <label class="chk"><input type="checkbox" id="is-no"> Don't send this person to our site again</label>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn pri" id="is-send">Send to Staff Selection UK</button><button class="btn" id="is-cancel">Cancel</button></div>
+    </div>
     <div class="up"><span class="sub" id="sh-sent"></span></div>
     <div id="paper" class="paper" hidden></div>
   </div>
@@ -378,6 +403,9 @@ const names=["Aaron K","Bilal H","Chloe D","Dawid N","Ewa P","Faisal M","Grace O
 const who=(new URLSearchParams(location.search).get('for')||'').replace(/[^\w .'-]/g,'').slice(0,40);
 const ping=(action,site,detail)=>{try{fetch('/api/demo/notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({who,action,site,detail}),keepalive:true}).catch(()=>{})}catch(e){}};
 const qs=new URLSearchParams(location.search);let role=qs.get("view")=="site"?"site":"acct",mySite=+qs.get("site")||1;
+const skins=["#f1c7a5","#e0ac83","#c68a5e","#8d5a3b","#5b3a29","#f6d5bd"],hairs=["#2b1d14","#5a3a22","#a0662e","#d8b25a","#1c1c1c","#7a7a7a"];
+function face(n,i){let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;const sk=skins[h%6],hr=hairs[(h>>>3)%6],bg=["#dcebfb","#fde9c7","#e3f3ea","#efe3fb"][(h>>>6)%4],long=(h>>>9)%3==0;
+ return `<svg viewBox="0 0 64 64" aria-hidden="true"><rect width="64" height="64" fill="${bg}"/>${long?`<path d="M17 30Q17 12 32 12Q47 12 47 30L47 46Q32 50 17 46Z" fill="${hr}"/>`:""}<path d="M8 64q2-18 24-18t24 18z" fill="${["#0067c5","#d40511","#1a1a1a","#2f7d4f"][(h>>>4)%4]}"/><rect x="27" y="38" width="10" height="10" rx="3" fill="${sk}"/><ellipse cx="32" cy="29" rx="12" ry="14" fill="${sk}"/><path d="M19 26q1-14 13-14t13 14q-6-6-13-6t-13 6z" fill="${hr}"/><circle cx="27" cy="30" r="1.4" fill="#222"/><circle cx="37" cy="30" r="1.4" fill="#222"/><path d="M28 36q4 3 8 0" stroke="#7a3b2e" stroke-width="1.4" fill="none" stroke-linecap="round"/></svg>`}
 const cols=["#0a6ccf","#d40511","#0f8a4b","#7a4cc2","#c76a00","#0b1f3a"];
 let sites=[
  {id:1,name:"Evri Coventry Hub",pc:"CV8 3BB",shift:"Days 11:00–19:00",req:40,bk:38,on:31,started:true},
@@ -405,12 +433,22 @@ function drawSites(){
  <div class="nums"><span><b>${s.req}</b>Requested</span><span><b>${s.bk}</b>Booked</span><span><b>${s.started?s.on:"–"}</b>On site</span>${s.started&&s.on>s.req?`<span class="xon"><b>+${s.on-s.req}</b>Extras on site</span>`:`<span><b>${s.started?Math.max(0,s.bk-s.on):"–"}</b>${s.started?"Not in yet":"Starts later"}</span>`}</div>
  ${s.bk>s.req?`<div class="xnote">Includes ${s.bk-s.req} extra booked on top of your ${s.req}, to cover no-shows.${s.started&&s.on>s.req?" Everyone turned up, so you choose: keep them or send them home.":""}</div>`:""}
  ${role=="site"?`<div class="act"><button class="btn" data-a="add" data-i="${s.id}">+ Need 5 more</button><button class="btn" data-a="cut" data-i="${s.id}">Reduce by 5</button>${s.started&&s.on>s.req?`<button class="btn" data-a="keep" data-i="${s.id}">Keep extras</button><button class="btn" data-a="home" data-i="${s.id}">Send extras home</button>`:""}</div>`:`<div class="meta" style="margin-top:8px">Fill ${s.started?Math.round(Math.min(s.on,s.req)/s.req*100)+"% on site":Math.round(Math.min(s.bk,s.req)/s.req*100)+"% booked"}${(s.started?s.on:s.bk)>s.req?` · +${(s.started?s.on:s.bk)-s.req} extra`:""}</div>`}</div>`}).join("");
- drawKpis();
+ drawKpis();if(typeof drawUp=="function")drawUp();
 }
 function drawKpis(){if(typeof drawShList=="function"&&$("#shlist"))try{drawShList()}catch(e){}
  const vs=role=="site"?sites.filter(x=>x.id==mySite):sites,r=vs.reduce((a,s)=>a+s.req,0),b=vs.reduce((a,s)=>a+s.bk,0),o=vs.reduce((a,s)=>a+s.on,0);
  $("#kpis").innerHTML=[[r,"Requested today"],[b,"Booked"],[o,"On site now"],[Math.round(Math.min(b,r)/r*100)+"%",vs.reduce((a,x)=>a+Math.max(0,x.bk-x.req),0)?`Filled · +${vs.reduce((a,x)=>a+Math.max(0,x.bk-x.req),0)} extra`:"Filled"]].map(k=>`<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
 }
+const upc={};
+function upFor(s){if(!upc[s.id]){const r=rnd(s.id*7717),t1=new Date(now.getTime()+DAY),t2=new Date(now.getTime()+2*DAY),dn=d=>d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+ const pat=s.shift.split(" ")[0]+" "+s.shift.split(" ")[1];upc[s.id]=[[t1,pat],[t1,"Nights 18:30–03:00"],[t2,pat]].map(([d,sh],k)=>{const rq=Math.max(5,Math.round(s.req*(.8+r()*.4))),bk=Math.min(rq+1,Math.round(rq*(k==2?.55+r()*.3:.82+r()*.2)));return{day:dn(d),sh,rq,bk,ext:1}})}
+ return upc[s.id]}
+function drawUp(){const box=$("#upcoming");box.hidden=role!="site";if(box.hidden)return;const s=sites.find(x=>x.id==mySite);if(!s)return;
+ $("#up-rows").innerHTML=upFor(s).map((u,k)=>{const st=u.bk>u.rq?["ok",`Booked + ${u.bk-u.rq} extra`]:u.bk==u.rq?["ok","Fully booked"]:u.bk/u.rq<.8?["short",`${u.rq-u.bk} still to book`]:["fill",`${u.rq-u.bk} still to book`];
+ return `<div class="uprow"><div><b>${esc(u.day)}</b><div class="sub">${esc(u.sh)}${u.std?" · weekly":""}</div></div><div><div class="mini"><i style="width:${Math.min(100,u.bk/u.rq*100)}%"></i></div><div class="sub" style="margin-top:4px">${u.bk} of ${u.rq} booked <span class="badge ${st[0]}" style="margin-left:6px">${esc(st[1])}</span></div></div><button class="btn" data-up="${k}">+5</button></div>`}).join("")}
+$("#up-rows").addEventListener("click",e=>{const b=e.target.closest("[data-up]");if(!b)return;const s=sites.find(x=>x.id==mySite),u=upFor(s)[+b.dataset.up];u.rq+=5;
+ ping("more",s.name,`Asked for 5 more for ${u.day} ${u.sh} (now ${u.rq})`);log(`You asked for 5 more at ${s.name} for ${u.day}. SSUK is booking 6: your 5 plus 1 extra.`);toast("Request accepted. We are sending 6: your 5 plus 1 extra.");drawUp();
+ setTimeout(()=>{u.bk=Math.min(u.rq+1,u.bk+4);drawUp()},1800)});
 function drawFeed(){const ms=sites.find(x=>x.id==mySite),key=ms?ms.name.replace(/^(Evri|DHL) /,""):"";$("#feed").innerHTML=feed.filter(f=>role!="site"||f.m.includes(key)).map(f=>`<li><time>${f.t}</time>${esc(f.m)}</li>`).join("")}
 $("#sites").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=sites.find(x=>x.id==b.dataset.i);
  if(b.dataset.a=="add"){s.req+=5;s.ext=(s.ext||0)+1;ping("more",s.name,`Asked for 5 more (now ${s.req}) · ${s.shift}`);log(`You asked for 5 more at ${s.name}. SSUK is booking 6: your 5 plus 1 extra to cover no-shows.`);toast("Request accepted. We are sending 6: your 5 plus 1 extra.")}
@@ -431,11 +469,14 @@ const live=setInterval(()=>{if(!document.hidden)tick()},9000);
 // request
 $("#r-site").innerHTML=sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");
 const tm=new Date(now);tm.setDate(tm.getDate()+1);$("#r-date").value=`${tm.getFullYear()}-${String(tm.getMonth()+1).padStart(2,"0")}-${String(tm.getDate()).padStart(2,"0")}`;
-$("#rq").addEventListener("submit",e=>{e.preventDefault();const base=sites.find(s=>s.id==$("#r-site").value),n=+$("#r-num").value||1,d=new Date($("#r-date").value+"T12:00");
- const id=Date.now();sites.push({id,name:base.name,pc:base.pc,shift:$("#r-shift").value+" · "+d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}),req:n,bk:0,on:0,started:false});
- ping("request",base.name,`Requested ${n} × ${$("#r-role").value}, ${$("#r-shift").value}, ${d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}`);
- log(`New request: ${n} × ${$("#r-role").value} at ${base.name}, ${d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric"})}. Accepted by SSUK.`);
- drawSites();show("board");toast("Request accepted. It's on your board.")});
+$("#rq").addEventListener("submit",e=>{e.preventDefault();const base=sites.find(s=>s.id==$("#r-site").value),n=+$("#r-num").value||1,d=new Date($("#r-date").value+"T12:00"),std=$("#r-standing").checked;
+ upFor(base).push({day:d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"}),sh:$("#r-shift").value,rq:n,bk:0,ext:1,std});
+ ping("request",base.name,`Requested ${n} × ${$("#r-role").value}, ${$("#r-shift").value}, ${d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"})}${std?" · every week":""}`);
+ log(`New request: ${n} × ${$("#r-role").value} at ${base.name}, ${d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric"})}${std?", every week":""}. Accepted by SSUK.`);
+ drawSites();show("board");toast(std?"Standing order set up. It's on your board.":"Request accepted. It's on your board.")});
+$("#rep").onclick=()=>{const s=sites.find(x=>x.id==mySite),r=rnd(s.id*911),days=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((d,i)=>[d,Math.round(s.req*(i>4?.7:.9+r()*.2))]),tot=days.reduce((a,d)=>a+d[1],0);
+ ping("repeat",s.name,`Repeated last week: ${days.map(d=>d[0]+" "+d[1]).join(", ")}`);log(`Last week's pattern repeated for next week at ${s.name}: ${tot} shifts. Accepted by SSUK.`);
+ const b=$("#rep-done");b.hidden=false;b.textContent=`Next week booked the same as last week at ${s.name}: ${days.map(d=>d[0]+" "+d[1]).join(" · ")} (${tot} shifts, ${s.shift.split(" ")[0].toLowerCase()}). Change any day by sending a new request.`;toast("Last week repeated for next week")};
 
 // new branch
 {const t=new Date(now);t.setDate(t.getDate()+14);$("#nb-d").value=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`}
@@ -461,9 +502,10 @@ function drawShList(){$("#shlist").innerHTML=sites.map(s=>{const sh=sheetFor(s),
 const stl={in:["ok","On site"],due:["short","Not in yet"],booked:["fill","Booked"],out:["fill","Signed out"],ns:["short","No-show"]};
 function drawSheet(){const s=sites.find(x=>x.id==cur);if(!s)return;const sh=sheetFor(s);
  $("#sh-t").textContent=s.name;$("#sh-m").textContent=`${s.shift} · ${s.pc}`;
- $("#sheetrows").innerHTML=sh.ws.map((w,i)=>`<tr><td><span class="av" style="background:${cols[i%6]}">${esc(w.n[0]+w.n.slice(-1))}</span>${esc(w.n)}${w.walk?" <span class='badge fill'>Walk-in</span>":i>=s.req?" <span class='badge fill'>Extra</span>":""}</td>
+ $("#sheetrows").innerHTML=sh.ws.map((w,i)=>`<tr><td><span class="pav" style="display:inline-block;overflow:hidden">${face(w.n,i)}</span>${esc(w.n)}${w.flag?` <span class="badge flag">Reported: ${esc(w.flag)}</span>`:""}${w.walk?" <span class='badge fill'>Walk-in</span>":i>=s.req?" <span class='badge fill'>Extra</span>":""}</td>
  <td><span class="badge ${stl[w.st][0]}">${stl[w.st][1]}</span></td><td class="tn">${w.in||"–"}</td><td class="tn">${w.out||"–"}</td>
- <td>${w.in?`<span class="sig">${esc(w.n)}</span>`:"–"}</td></tr>`).join("");
+ <td>${w.in?`<span class="sig">${esc(w.n)}</span>`:"–"}</td><td>${role=="site"&&w.st!="booked"&&!w.flag?`<button class="btn" data-rep="${i}" style="font-size:12.5px;padding:5px 9px;min-height:34px">Report issue</button>`:""}</td></tr>`).join("");
+ $("#gate").innerHTML=`<div class="sub" style="grid-column:1/-1">Photo taken at registration and checked against their ID. Use it to check people in at the gate.</div>`+sh.ws.filter(w=>w.st!="ns").map((w,i)=>`<div class="gcard">${face(w.n,i)}<b>${esc(w.n)}</b><span class="badge ${stl[w.st][0]}">${stl[w.st][1]}</span><div class="sub" style="margin-top:4px">${esc(s.shift.split(" ")[0])}${i>=s.req?" · Extra":""}</div></div>`).join("");
  const cnt=k=>sh.ws.filter(w=>w.st==k).length,on=cnt("in");
  $("#sh-c").innerHTML=[[s.req,"Requested"],[sh.ws.length,"Booked"+(sh.ws.length>s.req?` (+${sh.ws.length-s.req} extra)`:"")],[s.started?on:"–","On site now"],[s.started?cnt("due"):"–","Not in yet"],[cnt("ns"),"No-shows"],[s.started?Math.round(Math.min(on,s.req)/s.req*100)+"%":"–","Fill so far"]].map(c=>`<div><b>${c[0]}</b><span>${c[1]}</span></div>`).join("");
  $("#sh-sent").textContent=s.started?`Staff Selection UK checks this sheet and sends the signed copy to your site admin after the shift.${sh.sent?" Last sent "+sh.sent+".":""}`:"Sheet opens when the shift starts. Booked workers already know where to report.";
@@ -472,6 +514,15 @@ function drawPaper(){const s=sites.find(x=>x.id==cur),sh=sheetFor(s);
  $("#paper").innerHTML=`<div class="ph"><div><b style="font-size:16px">Site sign-in sheet</b><br>${esc(s.name)} · ${esc(s.pc)}<br>${esc(s.shift)} · ${now.toLocaleDateString("en-GB")}</div><div style="text-align:right"><b>Evri · DHL · Staff Selection UK</b><br>Supplier: Staff Selection UK</div></div>
  <table><thead><tr><th>#</th><th>Name</th><th>Time in</th><th>Time out</th><th>Signature</th></tr></thead><tbody>${sh.ws.filter(w=>w.st!="booked"||true).map((w,i)=>`<tr><td>${i+1}</td><td>${esc(w.n)}</td><td>${w.in||""}</td><td>${w.out||""}</td><td>${w.in?`<span class="sig" style="color:#123">${esc(w.n)}</span>`:w.st=="ns"?"No-show":""}</td></tr>`).join("")}${"<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>".repeat(5)}</tbody></table>
  <p style="margin:10px 0 0">Checked by Staff Selection UK. Sent to site admin as PDF and Excel.</p>`}
+let repW=null;
+$("#sheetrows").addEventListener("click",e=>{const b=e.target.closest("[data-rep]");if(!b)return;repW=+b.dataset.rep;const w=sheetFor(sites.find(x=>x.id==cur)).ws[repW];$("#is-who").textContent=`Report an issue with ${w.n}`;$("#is-x").value="";$("#is-no").checked=false;$("#issue").hidden=false;$("#issue").scrollIntoView({block:"nearest",behavior:"smooth"})});
+$("#is-cancel").onclick=()=>{$("#issue").hidden=true};
+$("#is-send").onclick=()=>{const s=sites.find(x=>x.id==cur),w=sheetFor(s).ws[repW];if(!w)return;w.flag=$("#is-r").value;const no=$("#is-no").checked;
+ ping("issue",s.name,`${w.n}: ${w.flag}${no?" · don't send again":""}${$("#is-x").value.trim()?" · "+$("#is-x").value.trim():""}`);
+ log(`Issue reported at ${s.name}: ${w.n}, ${w.flag.toLowerCase()}. Added to their file${no?" and blocked from this site":""}.`);
+ if(no){const p=ppl.find(x=>x.n==w.n);if(p)p.no=true}
+ $("#issue").hidden=true;toast(no?"Sent. They won't be booked at your site again.":"Sent to Staff Selection UK. Added to their file.");drawSheet()};
+$("#gatev").onclick=()=>{const g=$("#gate"),t=$("#sheetrows").closest(".scroll");g.hidden=!g.hidden;t.hidden=!g.hidden;$("#gatev").textContent=g.hidden?"Gatehouse photos":"Back to list"};
 function openSheet(id){cur=id;$("#paper").hidden=true;$("#prev").textContent="View printable sheet";drawSheet()}
 $("#shlist").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(b)openSheet(+b.dataset.s)});
 $("#clockone").onclick=()=>{const s=sites.find(x=>x.id==cur),w=sheetFor(s).ws.find(x=>x.st=="due"||x.st=="booked");if(!w){toast("Everyone booked is in");return}w.st="in";w.in=hm(new Date());s.started=true;log(`${w.n} signed in by QR, selfie and signature at ${s.name}`);toast(`${w.n} just signed in. Board updated.`);syncSite(s);drawSheet()};
@@ -549,7 +600,7 @@ function applyRole(){
  $("#board-h").textContent=role=="site"?"Today at your site":"All sites today";
  document.querySelector('.tabs [data-t="board"]').textContent=role=="site"?"Today":"Live board";
  $("#r-site").value=mySite;$("#r-site").disabled=role=="site";
- $("#shlist").hidden=role=="site";openSheet(role=="site"?mySite:cur||1);
+ $("#shlist").hidden=role=="site";$("#th-act").textContent=role=="site"?"":"";$("#issue").hidden=true;openSheet(role=="site"?mySite:cur||1);
  drawSites();drawFeed();
 }
 $("#my-site").innerHTML=sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");

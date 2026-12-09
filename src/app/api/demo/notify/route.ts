@@ -21,6 +21,8 @@ const LABEL: Record<string, string> = {
   meet: 'wants to meet',
   branch: 'sent a new branch',
   keep: 'kept extras on',
+  repeat: 'repeated last week',
+  issue: 'reported a worker issue',
 };
 
 // A light brake so a stuck button or a bot can't flood the admins' phones.
