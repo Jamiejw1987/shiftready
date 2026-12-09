@@ -23,6 +23,7 @@ const LABEL: Record<string, string> = {
   keep: 'kept extras on',
   repeat: 'repeated last week',
   issue: 'reported a worker issue',
+  poster: 'made a QR poster',
 };
 
 // A light brake so a stuck button or a bot can't flood the admins' phones.
