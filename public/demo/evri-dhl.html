@@ -491,7 +491,9 @@ $("#rp-d").onchange=e=>{if(e.target.value)setWeek(new Date(e.target.value+"T12:0
 $("#rp-prev").onclick=()=>setWeek(new Date(rpMon.getTime()-7*DAY));
 $("#rp-next").onclick=()=>setWeek(new Date(rpMon.getTime()+7*DAY));
 $("#rp-csv").onclick=()=>{const {W,t}=drawReport(),rows=[["Site","Requested","Delivered","Fill %","No-shows","Hours"],...W.sites.map(x=>[x.n,x.rq,x.dl,(x.dl/x.rq*100).toFixed(1),x.ns,x.hrs]),["All sites",t.rq,t.dl,(t.dl/t.rq*100).toFixed(1),t.ns,t.hrs]];
- const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n")],{type:"text/csv"}));a.download=`Evri-DHL-weekly-report-w-c-${iso(rpMon)}.csv`;document.body.append(a);a.click();a.remove();toast("Weekly report downloaded")};
+ const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n"),fn=`Evri-DHL-weekly-report-w-c-${iso(rpMon)}.csv`;
+ if(window.claude?.use){window.claude.use("downloads").then(d=>d?d.save({filename:fn,data:csv}).then(()=>toast("Weekly report downloaded"),()=>{}):toast("Download not available here")).catch(()=>{});return}
+ const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=fn;document.body.append(a);a.click();a.remove();toast("Weekly report downloaded")};
 $("#rp-pdf").onclick=()=>{try{window.print()}catch(e){}toast("Choose Save as PDF to keep a copy")};
 drawReport();
 
