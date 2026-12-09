@@ -7,7 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * The Evri/DHL demo page (/evri-dhl) calls this when a visitor asks for more staff, cuts numbers,
- * sends extras home, requests a shift, adds a depot or asks to meet. It only alerts our own admins:
+ * sends extras home, requests a shift, adds a depot or new branch, or asks to meet. It only alerts our own admins:
  * a phone push to every admin device, plus an email to DEMO_ALERT_EMAIL if that's set.
  * Nothing is booked, and nobody (temps or clients) is ever texted or emailed from here.
  */
@@ -19,6 +19,7 @@ const LABEL: Record<string, string> = {
   request: 'requested a shift',
   depot: 'added a new depot',
   meet: 'wants to meet',
+  branch: 'sent a new branch',
 };
 
 // A light brake so a stuck button or a bot can't flood the admins' phones.
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
 
   const who = clean(body?.who, 40) || 'Someone';
   const site = clean(body?.site, 80);
-  const detail = clean(body?.detail, 160);
+  const detail = clean(body?.detail, 400);
   const title = `Evri/DHL demo: ${who} ${LABEL[action]}`;
   const text = [site, detail].filter(Boolean).join(' · ') + ' (demo only, nothing booked)';
 

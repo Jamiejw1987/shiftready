@@ -123,6 +123,12 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .paper{margin-top:16px;background:#fff;color:#111;border:1px solid #ccc;border-radius:4px;padding:20px;font-size:13px;overflow-x:auto}
 .paper table{min-width:560px}.paper th,.paper td{border:1px solid #999;padding:6px;color:#111}
 .paper .ph{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.nb{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.nb fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0;display:grid;gap:10px;background:var(--bg)}
+.nb legend{font:600 15px Outfit;padding:0 6px}
+.nb .full{grid-column:1/-1}
+.nbdone{margin-top:14px;border-left:4px solid var(--g);background:var(--gsoft);border-radius:8px;padding:12px 14px;font-size:14px}
+@media(max-width:900px){.nb{grid-template-columns:minmax(0,1fr)}}
 .road{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-radius:12px;overflow:hidden;border:1px solid var(--line)}
 .road>div{padding:16px;border-right:1px solid var(--line);background:var(--card)}
 .road>div:last-child{border-right:0}
@@ -216,6 +222,34 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
         <div><b class="n">5</b><span>The signed sign-in sheet and hours land with your site admin, ready for Joined Up.</span></div>
       </div>
     </div>
+  </div>
+  <div class="panel" style="margin-top:20px">
+    <div class="head"><div><h2>Work with us at a new branch</h2><div class="sub">Tell us about the site once. We set up its board, worker pool, inductions and sign-in sheets, and call your contact to agree requirements.</div></div></div>
+    <form id="nb" class="nb">
+      <fieldset><legend>The site</legend>
+        <label>Branch name<input id="nb-n" required value="Evri Wakefield Hub"></label>
+        <label>Site address and postcode<input id="nb-a" required value="Calder Park, Wakefield WF2 7UA"></label>
+        <label>Shifts needed<input id="nb-s" value="Days 06:00–14:00, Nights 22:00–06:00"></label>
+        <label>Typical daily headcount<input id="nb-h" type="number" min="1" value="25"></label>
+        <label>Start date<input id="nb-d" type="date"></label>
+        <label>PPE and site rules<input id="nb-p" value="Safety boots and hi-vis. No phones on the sort floor."></label>
+      </fieldset>
+      <fieldset><legend>Sign-in sheets</legend>
+        <label>How workers sign in<select id="nb-m"><option>ShiftReady QR code (recommended)</option><option>Joined Up</option><option>Neuven QR</option><option>Paper sheet at gatehouse</option></select></label>
+        <label>Send sheets to (name)<input id="nb-sn" value="Site admin team"></label>
+        <label>Send sheets to (email)<input id="nb-se" type="email" value="wakefield.admin@example.com"></label>
+        <label>When to send<select id="nb-sw"><option>Pre-alert 2 hours before, completed sheet after</option><option>Completed sheet only</option><option>Weekly timesheet only</option></select></label>
+      </fieldset>
+      <fieldset><legend>Contact for requirements</legend>
+        <label>Name<input id="nb-cn" required value="Site manager"></label>
+        <label>Job title<input id="nb-ct" value="Shift Manager"></label>
+        <label>Mobile<input id="nb-cp" type="tel" value="07700 900123"></label>
+        <label>Email<input id="nb-ce" type="email" value="manager@example.com"></label>
+        <label class="full">Anything else we should know<textarea id="nb-x" rows="2">Induction on day one at 05:45. Report to gatehouse 2.</textarea></label>
+      </fieldset>
+      <div class="full" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="btn pri" type="submit">Send new branch to Staff Selection UK</button><span class="sub">Example details filled in. Change anything and send.</span></div>
+    </form>
+    <div id="nb-done" class="nbdone" hidden></div>
   </div>
 </section>
 
@@ -359,6 +393,17 @@ $("#rq").addEventListener("submit",e=>{e.preventDefault();const base=sites.find(
  log(`New request: ${n} × ${$("#r-role").value} at ${base.name}, ${d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric"})}. Accepted by SSUK.`);
  drawSites();show("board");toast("Request accepted. It's on your board.")});
 
+// new branch
+{const t=new Date(now);t.setDate(t.getDate()+14);$("#nb-d").value=`${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`}
+$("#nb").addEventListener("submit",e=>{e.preventDefault();const v=id=>$("#nb-"+id).value.trim();
+ const n=v("n")||"New branch",pc=(v("a").match(/[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}/i)||[v("a")])[0],h=+v("h")||1,d=new Date(v("d")+"T12:00");
+ const ds=isNaN(d)?"date to agree":d.toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+ ping("branch",n,`${v("a")} · ${h}/day from ${ds} · Contact: ${v("cn")} ${v("ct")} ${v("cp")} ${v("ce")} · Sheets: ${v("m").replace(" (recommended)","")} to ${v("sn")} ${v("se")}`);
+ sites.push({id:Date.now(),name:n,pc,shift:(v("s").split(",")[0]||"Days")+" · from "+ds,req:h,bk:0,on:0,started:false});
+ log(`New branch ${n} sent to SSUK. ${v("cn")||"Your contact"} will get a call to agree requirements.`);drawSites();
+ const dn=$("#nb-done");dn.hidden=false;dn.innerHTML="";const b=document.createElement("b");b.textContent=`${n} is with Staff Selection UK.`;dn.append(b,document.createElement("br"),
+ document.createTextNode(`We'll call ${v("cn")||"your contact"} on ${v("cp")||"the number given"} to agree requirements, set up inductions and a sign-in sheet (${v("m").replace(" (recommended)","")}) going to ${v("se")||"your site admin"}. It's now on your live board.`));
+ toast("New branch sent. We'll be in touch.")});
 // sign-in sheets: one per site, kept in step with the board
 const firsts=names.map(n=>n.split(" ")[0]),inits="ABCDEFGHJKLMNPRSTW";
 const sheets={};let cur=null;
