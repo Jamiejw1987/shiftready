@@ -115,12 +115,15 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 .shc:hover{border-color:var(--b)}.shc.sel{border-color:#d40511;box-shadow:inset 0 0 0 1px #d40511}
 .shc b{display:block;font-family:Outfit;font-size:16px}
 .shc span{font-size:13px;color:var(--mute)}
+.chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:8px;margin:4px 0 14px}
+.chips div{border:1px solid var(--line);border-radius:10px;padding:8px 12px;background:var(--bg)}
+.chips b{display:block;font:600 22px Outfit;font-variant-numeric:tabular-nums}
+.chips span{font-size:12.5px;color:var(--mute)}
 .mk{display:flex;gap:5px;flex-wrap:wrap}
 .mk .btn{font-size:12.5px;padding:5px 9px;min-height:34px}
 .up{display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
 .drop{position:relative;display:grid;gap:2px;border:1.5px dashed var(--b);border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:400;font-size:13px;color:var(--mute);max-width:420px}
 .drop b{color:var(--ink);font-size:14px}
-#upimg{max-height:90px;border-radius:6px;border:1px solid var(--line)}
 .paper{margin-top:16px;background:#fff;color:#111;border:1px solid #ccc;border-radius:4px;padding:20px;font-size:13px;overflow-x:auto}
 .paper table{min-width:560px}.paper th,.paper td{border:1px solid #999;padding:6px;color:#111}
 .paper .ph{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px}
@@ -255,17 +258,14 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 </section>
 
 <section class="sec" id="sheet" hidden>
-  <div class="head"><div><h2>Sign-in sheets</h2><div class="sub">One sheet per site and shift. Workers sign in by QR, selfie and signature, or you mark them on site. Every change updates the live board.</div></div></div>
+  <div class="head"><div><h2>Who's on site</h2><div class="sub">Live sign-in sheet for every site and shift. Workers sign themselves in and out by QR, selfie and signature, and our team manages the sheet. You just see who's there, as it happens.</div></div></div>
   <div class="shl" id="shlist"></div>
   <div class="panel" id="shview" style="margin-top:16px">
     <div class="head" style="margin-bottom:10px"><div><h3 id="sh-t" style="font-size:20px"></h3><div class="sub" id="sh-m"></div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="clockone">Simulate QR sign-in</button><button class="btn" id="walkin">+ Add walk-in</button><button class="btn" id="prev">Preview sheet</button></div></div>
-    <div class="scroll"><table><thead><tr><th>Worker</th><th>Status</th><th>In</th><th>Out</th><th>Signature</th><th>Mark</th></tr></thead><tbody id="sheetrows"></tbody></table></div>
-    <div class="up">
-      <label class="drop" for="upl"><b>Upload signed paper sheet</b><span id="upn">For sites still on paper. Photo or PDF, saved to this sheet.</span><input type="file" id="upl" accept="image/*,.pdf" style="position:absolute;opacity:0;width:1px;height:1px"></label>
-      <img id="upimg" alt="Uploaded sheet" hidden>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><span class="sub" id="sh-sent"></span><button class="btn pri" id="sendsheet">Check and send to site admin</button></div>
-    </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="clockone">Watch a worker sign in</button><button class="btn" id="prev">View printable sheet</button></div></div>
+    <div class="chips" id="sh-c"></div>
+    <div class="scroll"><table><thead><tr><th>Worker</th><th>Status</th><th>In</th><th>Out</th><th>Signature</th></tr></thead><tbody id="sheetrows"></tbody></table></div>
+    <div class="up"><span class="sub" id="sh-sent"></span></div>
     <div id="paper" class="paper" hidden></div>
   </div>
 </section>
@@ -412,37 +412,27 @@ function sheetFor(s){
  if(!sheets[s.id]){const ws=[];for(let i=0;i<s.bk;i++){const st=s.started?(i<s.on?"in":"due"):"booked";ws.push({n:firsts[(i*7+s.id*3)%firsts.length]+" "+inits[(i*5+s.id)%inits.length],st,in:st=="in"?`${s.shift.slice(5,7)}:${String((i*3)%30).padStart(2,"0")}`.replace(/^(\d\d):/,(m,h)=>String(+h-1).padStart(2,"0")+":"+""):"",out:"",walk:false})}sheets[s.id]={ws,sent:"",file:""}}
  const sh=sheets[s.id];while(sh.ws.filter(w=>!w.walk).length<s.bk){sh.ws.push({n:firsts[(sh.ws.length*7+s.id*3)%firsts.length]+" "+inits[(sh.ws.length*5+s.id)%inits.length],st:s.started?"due":"booked",in:"",out:"",walk:false})}
  return sh}
+function seedNs(){sites.filter(x=>x.started).forEach(x=>{const sh=sheetFor(x),d=sh.ws.filter(w=>w.st=="due");if(d.length>2)d[d.length-1].st="ns"})}
 function syncSite(s){const sh=sheetFor(s);s.on=sh.ws.filter(w=>w.st=="in").length;s.bk=Math.max(s.bk,sh.ws.length);drawSites()}
 function drawShList(){$("#shlist").innerHTML=sites.map(s=>{const sh=sheetFor(s),i=sh.ws.filter(w=>w.st=="in").length;return `<button class="shc${cur==s.id?" sel":""}" data-s="${s.id}"><b>${esc(s.name)}</b><span>${esc(s.shift)}</span><br><span>${s.started?`${i} of ${s.req} signed in`:`${sh.ws.length} booked · opens at start`}${sh.sent?" · Sent":""}</span></button>`}).join("")}
 const stl={in:["ok","On site"],due:["short","Not in yet"],booked:["fill","Booked"],out:["fill","Signed out"],ns:["short","No-show"]};
 function drawSheet(){const s=sites.find(x=>x.id==cur);if(!s)return;const sh=sheetFor(s);
- $("#sh-t").textContent=s.name;$("#sh-m").textContent=`${s.shift} · ${s.pc} · requested ${s.req} · on site ${sh.ws.filter(w=>w.st=="in").length}`;
+ $("#sh-t").textContent=s.name;$("#sh-m").textContent=`${s.shift} · ${s.pc}`;
  $("#sheetrows").innerHTML=sh.ws.map((w,i)=>`<tr><td><span class="av" style="background:${cols[i%6]}">${esc(w.n[0]+w.n.slice(-1))}</span>${esc(w.n)}${w.walk?" <span class='badge fill'>Walk-in</span>":""}</td>
  <td><span class="badge ${stl[w.st][0]}">${stl[w.st][1]}</span></td><td class="tn">${w.in||"–"}</td><td class="tn">${w.out||"–"}</td>
- <td>${w.in?`<span class="sig">${esc(w.n)}</span>`:"–"}</td>
- <td class="mk">${w.st=="in"?`<button class="btn" data-w="${i}" data-m="out">Sign out</button>`:w.st=="out"?`<button class="btn" data-w="${i}" data-m="undo">Undo</button>`:`<button class="btn" data-w="${i}" data-m="in">Mark on site</button><button class="btn" data-w="${i}" data-m="ns">${w.st=="ns"?"Undo no-show":"No-show"}</button>`}</td></tr>`).join("");
- $("#sh-sent").textContent=sh.sent?`Sent to site admin at ${sh.sent}`:"Not sent yet";
- $("#upn").textContent=sh.file?`Saved: ${sh.file}`:"For sites still on paper. Photo or PDF, saved to this sheet.";
+ <td>${w.in?`<span class="sig">${esc(w.n)}</span>`:"–"}</td></tr>`).join("");
+ const cnt=k=>sh.ws.filter(w=>w.st==k).length,on=cnt("in");
+ $("#sh-c").innerHTML=[[s.req,"Requested"],[sh.ws.length,"Booked"],[s.started?on:"–","On site now"],[s.started?cnt("due"):"–","Not in yet"],[cnt("ns"),"No-shows"],[s.started?Math.round(Math.min(on,s.req)/s.req*100)+"%":"–","Fill so far"]].map(c=>`<div><b>${c[0]}</b><span>${c[1]}</span></div>`).join("");
+ $("#sh-sent").textContent=s.started?`Staff Selection UK checks this sheet and sends the signed copy to your site admin after the shift.${sh.sent?" Last sent "+sh.sent+".":""}`:"Sheet opens when the shift starts. Booked workers already know where to report.";
  if(!$("#paper").hidden)drawPaper();drawShList()}
 function drawPaper(){const s=sites.find(x=>x.id==cur),sh=sheetFor(s);
  $("#paper").innerHTML=`<div class="ph"><div><b style="font-size:16px">Site sign-in sheet</b><br>${esc(s.name)} · ${esc(s.pc)}<br>${esc(s.shift)} · ${now.toLocaleDateString("en-GB")}</div><div style="text-align:right"><b>Evri · DHL · Staff Selection UK</b><br>Supplier: Staff Selection UK</div></div>
  <table><thead><tr><th>#</th><th>Name</th><th>Time in</th><th>Time out</th><th>Signature</th></tr></thead><tbody>${sh.ws.filter(w=>w.st!="booked"||true).map((w,i)=>`<tr><td>${i+1}</td><td>${esc(w.n)}</td><td>${w.in||""}</td><td>${w.out||""}</td><td>${w.in?`<span class="sig" style="color:#123">${esc(w.n)}</span>`:w.st=="ns"?"No-show":""}</td></tr>`).join("")}${"<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td></tr>".repeat(5)}</tbody></table>
  <p style="margin:10px 0 0">Checked by Staff Selection UK. Sent to site admin as PDF and Excel.</p>`}
-function openSheet(id){cur=id;$("#paper").hidden=true;$("#prev").textContent="Preview sheet";$("#upimg").hidden=true;drawSheet()}
+function openSheet(id){cur=id;$("#paper").hidden=true;$("#prev").textContent="View printable sheet";drawSheet()}
 $("#shlist").addEventListener("click",e=>{const b=e.target.closest("[data-s]");if(b)openSheet(+b.dataset.s)});
-$("#sheetrows").addEventListener("click",e=>{const b=e.target.closest("[data-m]");if(!b)return;const s=sites.find(x=>x.id==cur),w=sheetFor(s).ws[b.dataset.w],m=b.dataset.m,t=hm(new Date());
- if(m=="in"){w.st="in";w.in=t;w.out="";s.started=true;log(`${w.n} marked on site at ${s.name}`);toast(`${w.n} on site. Board updated.`)}
- if(m=="out"){w.st="out";w.out=t;log(`${w.n} signed out at ${s.name}`);toast(`${w.n} signed out`)}
- if(m=="undo"){w.st="in";w.out=""}
- if(m=="ns"){w.st=w.st=="ns"?(s.started?"due":"booked"):"ns";if(w.st=="ns"){log(`${w.n} no-show at ${s.name}. Extra being sent.`);toast("No-show logged. We'll replace them.")}}
- syncSite(s);drawSheet()});
-$("#clockone").onclick=()=>{const s=sites.find(x=>x.id==cur),w=sheetFor(s).ws.find(x=>x.st=="due"||x.st=="booked");if(!w){toast("Everyone booked is in");return}w.st="in";w.in=hm(new Date());s.started=true;log(`${w.n} signed in by QR, selfie and signature at ${s.name}`);toast(`${w.n} signed in by QR`);syncSite(s);drawSheet()};
-$("#walkin").onclick=()=>{const s=sites.find(x=>x.id==cur),sh=sheetFor(s),n=firsts[(sh.ws.length*11)%firsts.length]+" "+inits[sh.ws.length%inits.length];sh.ws.push({n,st:"in",in:hm(new Date()),out:"",walk:true});s.started=true;log(`Walk-in ${n} added to ${s.name} sheet and told the office`);toast("Walk-in added to the sheet");syncSite(s);drawSheet()};
-$("#prev").onclick=()=>{const p=$("#paper");p.hidden=!p.hidden;$("#prev").textContent=p.hidden?"Preview sheet":"Hide preview";if(!p.hidden)drawPaper()};
-$("#upl").addEventListener("change",e=>{const f=e.target.files[0];if(!f)return;const s=sites.find(x=>x.id==cur);sheetFor(s).file=f.name;
- if(f.type.startsWith("image/")){const r=new FileReader();r.onload=()=>{$("#upimg").src=r.result;$("#upimg").hidden=false};r.readAsDataURL(f)}
- log(`Signed paper sheet uploaded for ${s.name}`);toast("Signed sheet saved to this site's record");drawSheet()});
-$("#sendsheet").onclick=()=>{const s=sites.find(x=>x.id==cur),sh=sheetFor(s);sh.sent=hm(new Date());log(`${s.name} sign-in sheet checked by SSUK and sent to the site admin as PDF + Excel`);toast("Sheet sent to site admin (demo)");drawSheet()};
+$("#clockone").onclick=()=>{const s=sites.find(x=>x.id==cur),w=sheetFor(s).ws.find(x=>x.st=="due"||x.st=="booked");if(!w){toast("Everyone booked is in");return}w.st="in";w.in=hm(new Date());s.started=true;log(`${w.n} signed in by QR, selfie and signature at ${s.name}`);toast(`${w.n} just signed in. Board updated.`);syncSite(s);drawSheet()};
+$("#prev").onclick=()=>{const p=$("#paper");p.hidden=!p.hidden;$("#prev").textContent=p.hidden?"View printable sheet":"Hide sheet";if(!p.hidden)drawPaper()};
 
 // people
 let ppl=names.slice(0,10).map((n,i)=>({n,sh:[14,9,22,6,17,3,11,8,19,5][i],rel:[100,96,98,83,100,67,95,100,92,88][i],rate:[5,4,5,3,5,0,4,0,5,4][i],no:false}));
@@ -480,7 +470,7 @@ $("#meet").onclick=()=>{ping("meet","","Clicked \"I'm interested, let's meet\"")
 function show(t){document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t==t));document.querySelectorAll(".sec").forEach(s=>s.hidden=s.id!=t);if(location.hash!="#"+t)history.replaceState(null,"","#"+t)}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>show(b.dataset.t));
 const h=location.hash.slice(1);
-drawSites();drawFeed();openSheet(1);drawPpl();show(["board","request","sheet","people","reports","growth"].includes(h)?h:"board");
+seedNs();drawSites();drawFeed();openSheet(1);drawPpl();show(["board","request","sheet","people","reports","growth"].includes(h)?h:"board");
 requestAnimationFrame(()=>scrollTo(0,0));
 }
 </script>
