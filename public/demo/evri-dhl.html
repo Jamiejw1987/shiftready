@@ -36,7 +36,7 @@ h1,h2,h3{font-family:Outfit,system-ui,sans-serif;letter-spacing:-.02em;line-heig
 .rolebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-bottom:18px;padding-bottom:16px;border-bottom:1.5px solid rgba(26,20,0,.18)}
 .rolebar .wsel{color:#3b3200}
 .rolebar .demo-note{color:#3b3200}
-.seg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;background:#fff8d6;border:1.5px solid #1a1400;border-radius:12px;padding:5px;flex:1 1 520px;max-width:720px}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;background:#fff8d6;border:1.5px solid #1a1400;border-radius:12px;padding:5px;flex:1 1 640px;max-width:900px}
 .seg button{text-align:left;font:inherit;color:#5a4d00;background:none;border:0;border-radius:8px;padding:10px 14px;cursor:pointer;min-height:56px}
 .seg button b{display:block;font:600 16px Outfit;color:#1a1400}
 .seg button span{font-size:12.5px;line-height:1.35;display:block}
@@ -91,6 +91,19 @@ main{padding-block:24px 56px}
 .bar .rq{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
 .nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:12.5px;color:var(--mute)}
 .nums b{display:block;font:600 20px Outfit;color:var(--ink);font-variant-numeric:tabular-nums}
+.ib{display:grid;gap:10px}
+.ibi{display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:6px 14px;align-items:start;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line);border-radius:10px;padding:12px 14px}
+.ibi.new{border-left-color:#d40511;background:var(--bg)}
+.ibi time{font-variant-numeric:tabular-nums;color:var(--mute);font-size:13px;padding-top:2px}
+.ibi .what{font-size:14.5px}
+.ibi .what b{font-family:Outfit;font-size:16px}
+.ibi .from{font-size:12.5px;color:var(--mute);margin-top:2px}
+.steps{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.steps span{font-size:12px;font-weight:600;border-radius:999px;padding:3px 9px;background:var(--bg);border:1px solid var(--line);color:var(--mute)}
+.steps span.done{background:var(--gsoft);border-color:transparent;color:var(--g)}
+.steps span.now{background:var(--bsoft);border-color:transparent;color:var(--b)}
+.ibi .btn{font-size:13px;padding:6px 12px;min-height:36px}
+@media(max-width:640px){.ibi{grid-template-columns:minmax(0,1fr) auto}.ibi time{grid-column:1/-1}}
 .uprow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,2fr) auto;gap:10px 14px;align-items:center;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
 .uprow b{font-family:Outfit;font-size:15px}
 .uprow .mini{height:10px;border-radius:5px;background:var(--bsoft);position:relative;overflow:hidden}
@@ -212,6 +225,7 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
   <div class="seg" role="radiogroup" aria-label="Demo view">
     <button role="radio" data-role="acct" aria-checked="true"><b>Account view</b><span>For Craig and Shane: numbers, fill rates, reports, new sites</span></button>
     <button role="radio" data-role="site" aria-checked="false"><b>Site manager view</b><span>For each depot: request staff, who's attending, sign-in sheets</span></button>
+    <button role="radio" data-role="ssuk" aria-checked="false"><b>Staff Selection UK view</b><span>What our team sees when you ask for something</span></button>
   </div>
   <label class="wsel" id="sitepick" hidden>Showing site<select id="my-site"></select></label>
   <span class="sub demo-note">Demo only: switch views to see what each person gets.</span>
@@ -231,7 +245,8 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
 <div class="stripe" aria-hidden="true"></div>
 
 <nav class="tabs" aria-label="Sections"><div class="wrap" role="tablist">
-  <button role="tab" data-t="board" data-r="acct site" aria-selected="true">Live board</button>
+  <button role="tab" data-t="inbox" data-r="ssuk">Incoming</button>
+  <button role="tab" data-t="board" data-r="acct site ssuk" aria-selected="true">Live board</button>
   <button role="tab" data-t="request" data-r="site">Request staff</button>
   <button role="tab" data-t="sheet" data-r="site">Sign-in sheet</button>
   <button role="tab" data-t="people" data-r="site">Workers &amp; feedback</button>
@@ -282,6 +297,12 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
       </div>
     </div>
   </div>
+</section>
+
+<section class="sec" id="inbox" hidden>
+  <div class="head"><div><h2>Incoming from Evri and DHL</h2><div class="sub">Every request, new site and issue lands here the moment it's sent, and our team picks it up. Try it: switch to the site manager view, press "+ Need 5 more", then come back.</div></div><button class="btn" id="acc-all">Accept all new</button></div>
+  <div class="cards" id="ib-k"></div>
+  <div class="ib" id="ib-list"></div>
 </section>
 
 <section class="sec" id="newsite" hidden>
@@ -426,7 +447,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const names=["Aaron K","Bilal H","Chloe D","Dawid N","Ewa P","Faisal M","Grace O","Harpreet S","Ionut B","Jade W","Kamal R","Lena T","Marek Z","Nadia F","Oliver C","Priya L","Rafal J","Sana A","Tomasz W","Usman Q","Vicky E","Wiktor G","Yasmin H","Zak B"];
 const who=(new URLSearchParams(location.search).get('for')||'').replace(/[^\w .'-]/g,'').slice(0,40);
-const ping=(action,site,detail)=>{try{fetch('/api/demo/notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({who,action,site,detail}),keepalive:true}).catch(()=>{})}catch(e){}};
+const ping=(action,site,detail)=>{try{inboxAdd(action,site,detail)}catch(e){}try{fetch('/api/demo/notify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({who,action,site,detail}),keepalive:true}).catch(()=>{})}catch(e){}};
 const qs=new URLSearchParams(location.search);let role=qs.get("view")=="site"?"site":"acct",mySite=+qs.get("site")||1;
 const skins=["#f1c7a5","#e0ac83","#c68a5e","#8d5a3b","#5b3a29","#f6d5bd"],hairs=["#2b1d14","#5a3a22","#a0662e","#d8b25a","#1c1c1c","#7a7a7a"];
 function face(n,i){let h=0;for(const c of n)h=(h*31+c.charCodeAt(0))>>>0;const sk=skins[h%6],hr=hairs[(h>>>3)%6],bg=["#dcebfb","#fde9c7","#e3f3ea","#efe3fb"][(h>>>6)%4],long=(h>>>9)%3==0;
@@ -624,6 +645,26 @@ function scale(){const d=+$("#sc").value,sh=d*2;$("#scn").textContent=d;
  $("#sx").innerHTML=[[sh*4,"status updates a day, now automatic"],[sh,"sign-in sheets a day, now digital"],["0","extra office heads needed","k"]].map(x=>`<div class="${x[2]||""}"><b>${x[0]}</b><span>${x[1]}</span></div>`).join("")}
 $("#sc").addEventListener("input",scale);scale();
 $("#meet").onclick=()=>{ping("meet","","Clicked \"I'm interested, let's meet\"");log("Meeting request sent to Staff Selection UK");toast("Thanks! Jamie will be in touch to book January (demo)")};
+// Staff Selection UK view: incoming
+const KIND={more:["Extra staff","req"],less:["Numbers reduced","info"],home:["Extras sent home","info"],keep:["Extras kept on","info"],request:["Shift request","req"],repeat:["Repeat last week","req"],branch:["New site","site"],depot:["New depot","site"],issue:["Worker issue","issue"],poster:["QR poster","info"],meet:["Meeting request","info"]};
+const FLOW={req:["Accepted","Texting local pool","Booking","All booked + extra"],site:["Accepted","Call booked with contact","Site and pool set up"],issue:["Accepted","Added to worker file","Site updated"],info:["Seen"]};
+let inbox=[],ibSeq=0;
+const ago=m=>{const d=new Date(now.getTime()-m*6e4);return hm(d)};
+[[52,"more","DHL Rowley Road","Asked for 5 more (now 25) · Days","Rowley Road site manager",4,2],[38,"branch","Evri Wakefield Hub","Calder Park WF2 7UA · 25/day from Mon · Contact: Shift Manager","Shane (account)",2,3],[21,"issue","Evri Coventry Hub","Arrived late · Bilal S","Coventry Hub site manager",0,null],[9,"poster","Evri Magna Park","Created a QR poster for Gatehouse 1","Magna Park site manager",1,1]]
+ .forEach(([m,a,site,text,from,step,acc])=>inbox.unshift({id:++ibSeq,t:ago(m),a,site,text,from,step,acc}));
+function fromWho(){if(role=="site"){const ms=sites.find(x=>x.id==mySite);return `${ms?ms.name.replace(/^(Evri|DHL) /,""):"Site"} site manager`}return who?`${who} (account)`:"Craig or Shane (account)"}
+function inboxAdd(a,site,text){if(!KIND[a])return;inbox.unshift({id:++ibSeq,t:hm(new Date()),a,site,text,from:fromWho(),step:0,acc:null});drawInbox()}
+function advance(it){const f=FLOW[KIND[it.a][1]];if(it.step>=f.length)return;it.step++;drawInbox();if(it.step<f.length&&KIND[it.a][1]!="info")setTimeout(()=>advance(it),1400)}
+function accept(it){if(it.step)return;it.acc=0;advance(it);log(`SSUK accepted: ${KIND[it.a][0].toLowerCase()} at ${it.site||"account"}.`)}
+function drawInbox(){const L=$("#ib-list");if(!L)return;
+ const open=inbox.filter(i=>!i.step).length,accd=inbox.filter(i=>i.acc!=null),avg=accd.length?accd.reduce((a,i)=>a+i.acc,0)/accd.length:0,reqs=inbox.filter(i=>KIND[i.a][1]=="req").length;
+ $("#ib-k").innerHTML=[[open,"Waiting for us"],[avg<1?"under 1 min":avg.toFixed(0)+" min","Average time to accept"],[reqs,"Staff requests today"],[inbox.filter(i=>KIND[i.a][1]=="site").length,"New sites to set up"]].map(k=>`<div class="kpi" style="background:var(--card);border-color:var(--line)"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
+ L.innerHTML=inbox.map(i=>{const [lab,ty]=KIND[i.a],f=FLOW[ty];return `<div class="ibi${i.step?"":" new"}"><time>${i.t}</time><div><div class="what"><b>${esc(lab)}</b> · ${esc(i.site||"Account")}</div><div class="sub" style="font-size:13.5px;margin-top:2px">${esc(i.text)}</div><div class="from">From ${esc(i.from)}</div>
+ <div class="steps">${f.map((st,k)=>`<span class="${k<i.step?"done":k==i.step&&i.step?"now":""}">${k==0&&i.acc!=null&&i.step?`${st} in ${i.acc<1?"under 1 min":i.acc+" min"}`:st}</span>`).join("")}</div></div>
+ <div>${i.step?`<span class="badge ok">${i.step>=f.length?"Done":"In progress"}</span>`:`<button class="btn pri" data-acc="${i.id}">Accept</button>`}</div></div>`}).join("")||`<p class="sub">Nothing waiting.</p>`;
+ const tb=document.querySelector('.tabs [data-t="inbox"]');if(tb)tb.textContent=open?`Incoming (${open})`:"Incoming"}
+$("#ib-list").addEventListener("click",e=>{const b=e.target.closest("[data-acc]");if(!b)return;const it=inbox.find(x=>x.id==+b.dataset.acc);accept(it);toast("Accepted. The site can see it on their board.")});
+$("#acc-all").onclick=()=>{const n=inbox.filter(i=>!i.step);n.forEach(accept);toast(n.length?`${n.length} accepted`:"Nothing waiting")};
 // tabs
 const okTab=t=>{const b=document.querySelector(`.tabs [data-t="${t}"]`);return b&&b.dataset.r.split(" ").includes(role)};
 function applyRole(){
@@ -631,9 +672,9 @@ function applyRole(){
  document.querySelectorAll(".tabs button").forEach(b=>b.hidden=!b.dataset.r.split(" ").includes(role));
  $("#sitepick").hidden=role!="site";$("#my-site").value=mySite;
  const ms=sites.find(x=>x.id==mySite)||sites[0];
- $("#hero-h").textContent=role=="site"?`${ms.name}: your staff, live`:"Every Evri and DHL depot, every shift, one live view";
- $("#hero-p").textContent=role=="site"?"Request staff in seconds, see who's booked and who's actually on site, and check the sign-in sheet. Staff Selection UK does the sourcing, confirming and paperwork.":"Built with Evri and DHL, run by Staff Selection UK. Numbers and fill rates for every site, weekly reports on demand, and one place to send us new sites. No more chasing emails or waiting for the 10am, 1pm and 4pm updates.";
- $("#board-h").textContent=role=="site"?"Today at your site":"All sites today";
+ $("#hero-h").textContent=role=="site"?`${ms.name}: your staff, live`:role=="ssuk"?"What our team sees, the moment you ask":"Every Evri and DHL depot, every shift, one live view";
+ $("#hero-p").textContent=role=="ssuk"?"Every request, new site and issue from Evri and DHL arrives here instantly. We accept it, text our local pool, book the staff plus a spare, and you watch it happen on your own board. Nothing gets lost in an inbox.":role=="site"?"Request staff in seconds, see who's booked and who's actually on site, and check the sign-in sheet. Staff Selection UK does the sourcing, confirming and paperwork.":"Built with Evri and DHL, run by Staff Selection UK. Numbers and fill rates for every site, weekly reports on demand, and one place to send us new sites. No more chasing emails or waiting for the 10am, 1pm and 4pm updates.";
+ $("#board-h").textContent=role=="site"?"Today at your site":"All sites today";drawInbox();
  document.querySelector('.tabs [data-t="board"]').textContent=role=="site"?"Today":"Live board";
  $("#r-site").value=mySite;$("#r-site").disabled=role=="site";
  $("#shlist").hidden=role=="site";$("#th-act").textContent=role=="site"?"":"";$("#issue").hidden=true;openSheet(role=="site"?mySite:cur||1);
@@ -641,7 +682,7 @@ function applyRole(){
 }
 $("#my-site").innerHTML=sites.map(s=>`<option value="${s.id}">${esc(s.name)}</option>`).join("");
 $("#my-site").onchange=e=>{mySite=+e.target.value;applyRole()};
-document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{role=b.dataset.role;applyRole();if(!okTab((location.hash||"#board").slice(1)))show("board")});
+document.querySelectorAll(".seg button").forEach(b=>b.onclick=()=>{role=b.dataset.role;applyRole();if(role=="ssuk")show("inbox");else if(!okTab((location.hash||"#board").slice(1)))show("board")});
 function show(t){if(!okTab(t))t="board";document.querySelectorAll(".tabs button").forEach(b=>b.setAttribute("aria-selected",b.dataset.t==t));document.querySelectorAll(".sec").forEach(s=>s.hidden=s.id!=t);if(location.hash!="#"+t)history.replaceState(null,"","#"+t)}
 document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>show(b.dataset.t));
 const h=location.hash.slice(1);
