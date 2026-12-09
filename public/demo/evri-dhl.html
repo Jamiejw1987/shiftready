@@ -91,6 +91,8 @@ main{padding-block:24px 56px}
 .bar .rq{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--ink)}
 .nums{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;font-size:12.5px;color:var(--mute)}
 .nums b{display:block;font:600 20px Outfit;color:var(--ink);font-variant-numeric:tabular-nums}
+.xnote{font-size:12.5px;color:var(--b);background:var(--bsoft);border-radius:6px;padding:6px 9px;margin-top:8px}
+.nums .xon b{color:var(--g)}
 .site .act{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .site .act .btn{font-size:13px;padding:6px 10px;min-height:36px}
 .key{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--mute);margin-top:12px}
@@ -317,7 +319,7 @@ td{padding:10px;border-bottom:1px solid var(--line);vertical-align:middle}
     <div class="panel"><h3 style="font-size:17px;margin-bottom:14px">Requested vs delivered by site</h3><div class="wk" id="wk"></div></div>
     <div class="panel"><h3 style="font-size:17px;margin-bottom:14px">Daily fill %, Monday to Sunday</h3><div class="wk" id="days"></div></div>
   </div>
-  <div class="panel scroll" style="margin-top:20px"><h3 style="font-size:17px;margin-bottom:10px">Site breakdown</h3><table><thead><tr><th>Site</th><th class="tn">Requested</th><th class="tn">Delivered</th><th class="tn">Fill</th><th class="tn">No-shows</th><th class="tn">Hours</th></tr></thead><tbody id="rp-t"></tbody></table></div>
+  <div class="panel scroll" style="margin-top:20px"><h3 style="font-size:17px;margin-bottom:10px">Site breakdown</h3><table><thead><tr><th>Site</th><th class="tn">Requested</th><th class="tn">Delivered</th><th class="tn">Fill</th><th class="tn">Extras</th><th class="tn">No-shows</th><th class="tn">Hours</th></tr></thead><tbody id="rp-t"></tbody></table></div>
 </section>
 <section class="sec" id="growth" hidden>
   <div class="head"><div><h2>Our plan to grow with Evri and DHL in 2027</h2><div class="sub">What we're building, and what it means for your sites, from January onwards. Proposed plan, to agree together.</div></div></div>
@@ -379,9 +381,9 @@ const qs=new URLSearchParams(location.search);let role=qs.get("view")=="site"?"s
 const cols=["#0a6ccf","#d40511","#0f8a4b","#7a4cc2","#c76a00","#0b1f3a"];
 let sites=[
  {id:1,name:"Evri Coventry Hub",pc:"CV8 3BB",shift:"Days 11:00–19:00",req:40,bk:38,on:31,started:true},
- {id:2,name:"DHL Rowley Road",pc:"CV3 4LE",shift:"Days 11:00–19:00",req:25,bk:26,on:22,started:true},
+ {id:2,name:"DHL Rowley Road",pc:"CV3 4LE",shift:"Days 11:00–19:00",req:25,bk:26,on:22,started:true,ext:1},
  {id:3,name:"Evri Magna Park",pc:"LE17 4XN",shift:"Afters 14:00–22:00",req:18,bk:15,on:0,started:false},
- {id:4,name:"DHL Coventry CV8",pc:"CV8 3ED",shift:"Nights 18:30–03:00",req:30,bk:24,on:0,started:false}];
+ {id:4,name:"DHL Coventry CV8",pc:"CV8 3ED",shift:"Nights 18:30–03:00",req:30,bk:24,on:0,started:false,ext:1}];
 let feed=[];
 const now=new Date();
 const hm=d=>d.toTimeString().slice(0,5);
@@ -390,8 +392,8 @@ const toast=m=>{const e=$("#toast");e.textContent=m;e.hidden=false;clearTimeout(
 $("#today").textContent=now.toLocaleDateString("en-GB",{weekday:"long",day:"numeric",month:"long"});
 
 function status(s){
- if(s.started){return s.on>=s.req?["ok","Fully staffed"]:["short",(s.req-s.on)+" short on site"]}
- if(s.bk>=s.req)return["ok","Filled"];
+ if(s.started){return s.on>s.req?["ok",`Fully staffed + ${s.on-s.req} extra`]:s.on==s.req?["ok","Fully staffed"]:["short",(s.req-s.on)+" short on site"]}
+ if(s.bk>s.req)return["ok",`Filled + ${s.bk-s.req} extra`];if(s.bk==s.req)return["ok","Filled"];
  return s.bk/s.req<.85?["short","Filling · "+(s.req-s.bk)+" to go"]:["fill","Filling · "+(s.req-s.bk)+" to go"];
 }
 function drawSites(){
@@ -400,24 +402,26 @@ function drawSites(){
  $("#sites").innerHTML=vis.map(s=>{const mx=Math.max(s.req,s.bk)*1.08,[c,l]=status(s);
  return `<div class="site"><div class="st"><div><h3>${esc(s.name)}</h3><div class="meta">${esc(s.shift)} · ${esc(s.pc)}</div></div><span class="badge ${c}">${esc(l)}</span></div>
  <div class="bar"><div class="bk" style="width:${s.bk/mx*100}%"></div><div class="on" style="width:${s.on/mx*100}%"></div><div class="rq" style="left:${s.req/mx*100}%"></div></div>
- <div class="nums"><span><b>${s.req}</b>Requested</span><span><b>${s.bk}</b>Booked</span><span><b>${s.started?s.on:"–"}</b>On site</span><span><b>${s.started?Math.max(0,s.bk-s.on):"–"}</b>${s.started?"Not in yet":"Starts later"}</span></div>
- ${role=="site"?`<div class="act"><button class="btn" data-a="add" data-i="${s.id}">+ Need 5 more</button><button class="btn" data-a="cut" data-i="${s.id}">Reduce by 5</button>${s.started&&s.on>s.req?`<button class="btn" data-a="home" data-i="${s.id}">Send extras home</button>`:""}</div>`:`<div class="meta" style="margin-top:8px">Fill ${s.started?Math.round(Math.min(s.on,s.req)/s.req*100)+"% on site":Math.round(Math.min(s.bk,s.req)/s.req*100)+"% booked"}</div>`}</div>`}).join("");
+ <div class="nums"><span><b>${s.req}</b>Requested</span><span><b>${s.bk}</b>Booked</span><span><b>${s.started?s.on:"–"}</b>On site</span>${s.started&&s.on>s.req?`<span class="xon"><b>+${s.on-s.req}</b>Extras on site</span>`:`<span><b>${s.started?Math.max(0,s.bk-s.on):"–"}</b>${s.started?"Not in yet":"Starts later"}</span>`}</div>
+ ${s.bk>s.req?`<div class="xnote">Includes ${s.bk-s.req} extra booked on top of your ${s.req}, to cover no-shows.${s.started&&s.on>s.req?" Everyone turned up, so you choose: keep them or send them home.":""}</div>`:""}
+ ${role=="site"?`<div class="act"><button class="btn" data-a="add" data-i="${s.id}">+ Need 5 more</button><button class="btn" data-a="cut" data-i="${s.id}">Reduce by 5</button>${s.started&&s.on>s.req?`<button class="btn" data-a="keep" data-i="${s.id}">Keep extras</button><button class="btn" data-a="home" data-i="${s.id}">Send extras home</button>`:""}</div>`:`<div class="meta" style="margin-top:8px">Fill ${s.started?Math.round(Math.min(s.on,s.req)/s.req*100)+"% on site":Math.round(Math.min(s.bk,s.req)/s.req*100)+"% booked"}${(s.started?s.on:s.bk)>s.req?` · +${(s.started?s.on:s.bk)-s.req} extra`:""}</div>`}</div>`}).join("");
  drawKpis();
 }
 function drawKpis(){if(typeof drawShList=="function"&&$("#shlist"))try{drawShList()}catch(e){}
  const vs=role=="site"?sites.filter(x=>x.id==mySite):sites,r=vs.reduce((a,s)=>a+s.req,0),b=vs.reduce((a,s)=>a+s.bk,0),o=vs.reduce((a,s)=>a+s.on,0);
- $("#kpis").innerHTML=[[r,"Requested today"],[b,"Booked"],[o,"On site now"],[Math.round(Math.min(b,r)/r*100)+"%","Filled"]].map(k=>`<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
+ $("#kpis").innerHTML=[[r,"Requested today"],[b,"Booked"],[o,"On site now"],[Math.round(Math.min(b,r)/r*100)+"%",vs.reduce((a,x)=>a+Math.max(0,x.bk-x.req),0)?`Filled · +${vs.reduce((a,x)=>a+Math.max(0,x.bk-x.req),0)} extra`:"Filled"]].map(k=>`<div class="kpi"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
 }
 function drawFeed(){const ms=sites.find(x=>x.id==mySite),key=ms?ms.name.replace(/^(Evri|DHL) /,""):"";$("#feed").innerHTML=feed.filter(f=>role!="site"||f.m.includes(key)).map(f=>`<li><time>${f.t}</time>${esc(f.m)}</li>`).join("")}
 $("#sites").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const s=sites.find(x=>x.id==b.dataset.i);
- if(b.dataset.a=="add"){s.req+=5;ping("more",s.name,`Asked for 5 more (now ${s.req}) · ${s.shift}`);log(`You asked for 5 more at ${s.name}. SSUK accepted, texting the local pool.`);toast("Request sent. SSUK has accepted.")}
+ if(b.dataset.a=="add"){s.req+=5;s.ext=(s.ext||0)+1;ping("more",s.name,`Asked for 5 more (now ${s.req}) · ${s.shift}`);log(`You asked for 5 more at ${s.name}. SSUK is booking 6: your 5 plus 1 extra to cover no-shows.`);toast("Request accepted. We are sending 6: your 5 plus 1 extra.")}
  if(b.dataset.a=="cut"){s.req=Math.max(1,s.req-5);ping("less",s.name,`Reduced by 5 (now ${s.req}) · ${s.shift}`);log(`${s.name} reduced to ${s.req}. SSUK will stand down extras before they travel.`);toast("Numbers reduced")}
+ if(b.dataset.a=="keep"){const x=s.on-s.req;ping("keep",s.name,`Keeping ${x} extra worker(s) on today`);log(`Keeping ${x} extra at ${s.name} today.`);s.req=s.on;toast("Extras kept on. Numbers updated.")}
  if(b.dataset.a=="home"){const x=s.on-s.req;ping("home",s.name,`Sent ${x} extra worker(s) home`);s.on=s.req;s.bk=Math.max(s.req,s.bk-x);log(`${x} extra worker(s) sent home from ${s.name} and paid the minimum.`);toast("Extras sent home")}
  drawSites()});
 function tick(){
  sites.forEach(s=>{
-  if(s.started&&s.on<s.bk&&Math.random()<.8){const n=Math.min(s.bk-s.on,1+Math.floor(Math.random()*3));s.on+=n;log(`${n} clocked in at ${s.name} (${s.on}/${s.req})`)}
-  else if(!s.started&&s.bk<s.req+2&&Math.random()<.7){const n=1+Math.floor(Math.random()*2);s.bk+=n;log(`${n} more confirmed for ${s.name} ${s.shift.split(" ")[0]} (${s.bk}/${s.req})`)}
+  if(s.started&&s.on<s.bk&&Math.random()<.85){const n=Math.min(s.bk-s.on,1+Math.floor(Math.random()*3));s.on+=n;log(`${n} clocked in at ${s.name} (${s.on}/${s.req})`)}
+  else if(s.bk<s.req+(s.ext||0)&&Math.random()<.7){const n=Math.min(s.req+(s.ext||0)-s.bk,1+Math.floor(Math.random()*2));s.bk+=n;log(`${n} more confirmed for ${s.name} ${s.shift.split(" ")[0]} (${s.bk}/${s.req})`)}
  });drawSites();
 }
 $("#tick").onclick=()=>{tick();toast("Board updated")};
@@ -457,11 +461,11 @@ function drawShList(){$("#shlist").innerHTML=sites.map(s=>{const sh=sheetFor(s),
 const stl={in:["ok","On site"],due:["short","Not in yet"],booked:["fill","Booked"],out:["fill","Signed out"],ns:["short","No-show"]};
 function drawSheet(){const s=sites.find(x=>x.id==cur);if(!s)return;const sh=sheetFor(s);
  $("#sh-t").textContent=s.name;$("#sh-m").textContent=`${s.shift} · ${s.pc}`;
- $("#sheetrows").innerHTML=sh.ws.map((w,i)=>`<tr><td><span class="av" style="background:${cols[i%6]}">${esc(w.n[0]+w.n.slice(-1))}</span>${esc(w.n)}${w.walk?" <span class='badge fill'>Walk-in</span>":""}</td>
+ $("#sheetrows").innerHTML=sh.ws.map((w,i)=>`<tr><td><span class="av" style="background:${cols[i%6]}">${esc(w.n[0]+w.n.slice(-1))}</span>${esc(w.n)}${w.walk?" <span class='badge fill'>Walk-in</span>":i>=s.req?" <span class='badge fill'>Extra</span>":""}</td>
  <td><span class="badge ${stl[w.st][0]}">${stl[w.st][1]}</span></td><td class="tn">${w.in||"–"}</td><td class="tn">${w.out||"–"}</td>
  <td>${w.in?`<span class="sig">${esc(w.n)}</span>`:"–"}</td></tr>`).join("");
  const cnt=k=>sh.ws.filter(w=>w.st==k).length,on=cnt("in");
- $("#sh-c").innerHTML=[[s.req,"Requested"],[sh.ws.length,"Booked"],[s.started?on:"–","On site now"],[s.started?cnt("due"):"–","Not in yet"],[cnt("ns"),"No-shows"],[s.started?Math.round(Math.min(on,s.req)/s.req*100)+"%":"–","Fill so far"]].map(c=>`<div><b>${c[0]}</b><span>${c[1]}</span></div>`).join("");
+ $("#sh-c").innerHTML=[[s.req,"Requested"],[sh.ws.length,"Booked"+(sh.ws.length>s.req?` (+${sh.ws.length-s.req} extra)`:"")],[s.started?on:"–","On site now"],[s.started?cnt("due"):"–","Not in yet"],[cnt("ns"),"No-shows"],[s.started?Math.round(Math.min(on,s.req)/s.req*100)+"%":"–","Fill so far"]].map(c=>`<div><b>${c[0]}</b><span>${c[1]}</span></div>`).join("");
  $("#sh-sent").textContent=s.started?`Staff Selection UK checks this sheet and sends the signed copy to your site admin after the shift.${sh.sent?" Last sent "+sh.sent+".":""}`:"Sheet opens when the shift starts. Booked workers already know where to report.";
  if(!$("#paper").hidden)drawPaper();drawShList()}
 function drawPaper(){const s=sites.find(x=>x.id==cur),sh=sheetFor(s);
@@ -492,19 +496,19 @@ const rsites=[["Evri Coventry Hub",130],["DHL Rowley Road",88],["DHL Coventry CV
 function rnd(seed){let v=seed%2147483647;if(v<=0)v+=2147483646;return()=>(v=v*16807%2147483647)/2147483647}
 function weekData(mon){const r=rnd(Math.round(mon.getTime()/DAY)*7919),cur=+mon==+thisMon,lastDay=cur?(now.getDay()+6)%7:6;
  const days=[...Array(7)].map((_,i)=>i>lastDay?null:{d:new Date(mon.getTime()+i*DAY),pct:93+r()*6.5});
- const sites=rsites.map(([n,base])=>{let rq=0,dl=0;days.forEach(d=>{if(!d)return;const q=Math.round(base*(.85+r()*.3)*(d.d.getDay()%6==0?.7:1));rq+=q;dl+=Math.min(q,Math.round(q*d.pct/100*(.955+r()*.06)))});const ns=Math.round(dl*(.012+r()*.025));return{n,rq,dl,ns,hrs:dl*8}});
+ const sites=rsites.map(([n,base])=>{let rq=0,dl=0;days.forEach(d=>{if(!d)return;const q=Math.round(base*(.85+r()*.3)*(d.d.getDay()%6==0?.7:1));rq+=q;dl+=Math.min(q,Math.round(q*d.pct/100*(.955+r()*.06)))});const ns=Math.round(dl*(.012+r()*.025)),ex=Math.round(rq*(.015+r()*.03));return{n,rq,dl,ns,ex,hrs:(dl+ex)*8}});
  return{days,sites,cur,lastDay}}
 const fmtD=d=>d.toLocaleDateString("en-GB",{day:"numeric",month:"short",year:"numeric"});
 function drawReport(){const W=weekData(rpMon),sun=new Date(rpMon.getTime()+6*DAY);
- const t=W.sites.reduce((a,x)=>({rq:a.rq+x.rq,dl:a.dl+x.dl,ns:a.ns+x.ns,hrs:a.hrs+x.hrs}),{rq:0,dl:0,ns:0,hrs:0});
+ const t=W.sites.reduce((a,x)=>({rq:a.rq+x.rq,dl:a.dl+x.dl,ns:a.ns+x.ns,ex:a.ex+x.ex,hrs:a.hrs+x.hrs}),{rq:0,dl:0,ns:0,ex:0,hrs:0});
  const fill=t.dl/t.rq*100,prev=weekData(new Date(rpMon.getTime()-7*DAY)),pt=prev.sites.reduce((a,x)=>({rq:a.rq+x.rq,dl:a.dl+x.dl}),{rq:0,dl:0}),pf=pt.dl/pt.rq*100,ch=fill-pf;
  $("#rp-h").textContent=`Fill rate ${fill.toFixed(1)}% for the week`;
  $("#rp-s").textContent=`Monday ${fmtD(rpMon)} to Sunday ${fmtD(sun)}${W.cur?" · week to date":""} · all Evri and DHL sites`;
- $("#rcards").innerHTML=[[t.rq.toLocaleString(),"Shifts requested"],[t.dl.toLocaleString(),"Delivered"],[fill.toFixed(1)+"%",`Fill rate, ${ch>=0?"up":"down"} ${Math.abs(ch).toFixed(1)} pts on last week`],[(t.ns/t.dl*100).toFixed(1)+"%","No-show rate"],[t.hrs.toLocaleString(),"Hours worked"]].map(k=>`<div class="kpi" style="background:var(--card);border-color:var(--line)"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
+ $("#rcards").innerHTML=[[t.rq.toLocaleString(),"Shifts requested"],[t.dl.toLocaleString(),"Delivered"],[fill.toFixed(1)+"%",`Fill rate, ${ch>=0?"up":"down"} ${Math.abs(ch).toFixed(1)} pts on last week`],[(t.ns/t.dl*100).toFixed(1)+"%","No-show rate"],["+"+t.ex,"Extras supplied and worked"],[t.hrs.toLocaleString(),"Hours worked"]].map(k=>`<div class="kpi" style="background:var(--card);border-color:var(--line)"><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
  const mx=Math.max(...W.sites.map(x=>x.rq));
  $("#wk").innerHTML=W.sites.map(x=>`<div class="wkr"><span>${esc(x.n)}</span><div class="t" title="${x.dl} of ${x.rq}"><i style="width:${x.dl/mx*100}%"></i></div><span class="tn">${(x.dl/x.rq*100).toFixed(0)}%</span></div>`).join("");
  $("#days").innerHTML=W.days.map((d,i)=>`<div class="wkr" style="grid-template-columns:44px minmax(0,1fr) 48px"><span>${["Mon","Tue","Wed","Thu","Fri","Sat","Sun"][i]}</span><div class="t">${d?`<i style="width:${d.pct}%;background:${d.pct<96?"var(--r)":"var(--b)"}"></i>`:""}</div><span class="tn">${d?d.pct.toFixed(0)+"%":"–"}</span></div>`).join("");
- $("#rp-t").innerHTML=W.sites.map(x=>`<tr><td>${esc(x.n)}</td><td class="tn">${x.rq}</td><td class="tn">${x.dl}</td><td class="tn">${(x.dl/x.rq*100).toFixed(1)}%</td><td class="tn">${x.ns}</td><td class="tn">${x.hrs.toLocaleString()}</td></tr>`).join("")+`<tr style="font-weight:600"><td>All sites</td><td class="tn">${t.rq.toLocaleString()}</td><td class="tn">${t.dl.toLocaleString()}</td><td class="tn">${fill.toFixed(1)}%</td><td class="tn">${t.ns}</td><td class="tn">${t.hrs.toLocaleString()}</td></tr>`;
+ $("#rp-t").innerHTML=W.sites.map(x=>`<tr><td>${esc(x.n)}</td><td class="tn">${x.rq}</td><td class="tn">${x.dl}</td><td class="tn">${(x.dl/x.rq*100).toFixed(1)}%</td><td class="tn">+${x.ex}</td><td class="tn">${x.ns}</td><td class="tn">${x.hrs.toLocaleString()}</td></tr>`).join("")+`<tr style="font-weight:600"><td>All sites</td><td class="tn">${t.rq.toLocaleString()}</td><td class="tn">${t.dl.toLocaleString()}</td><td class="tn">${fill.toFixed(1)}%</td><td class="tn">+${t.ex}</td><td class="tn">${t.ns}</td><td class="tn">${t.hrs.toLocaleString()}</td></tr>`;
  $("#rp-w").value=iso(rpMon);$("#rp-d").value=iso(rpMon);$("#rp-next").disabled=+rpMon>=+thisMon;
  return{W,t,sun}}
 $("#rp-w").innerHTML=[...Array(26)].map((_,i)=>{const m=new Date(thisMon.getTime()-i*7*DAY);return `<option value="${iso(m)}">${i==0?"This week · ":""}${fmtD(m)}</option>`}).join("");
@@ -513,7 +517,7 @@ $("#rp-w").onchange=e=>setWeek(new Date(e.target.value+"T12:00"));
 $("#rp-d").onchange=e=>{if(e.target.value)setWeek(new Date(e.target.value+"T12:00"))};
 $("#rp-prev").onclick=()=>setWeek(new Date(rpMon.getTime()-7*DAY));
 $("#rp-next").onclick=()=>setWeek(new Date(rpMon.getTime()+7*DAY));
-$("#rp-csv").onclick=()=>{const {W,t}=drawReport(),rows=[["Site","Requested","Delivered","Fill %","No-shows","Hours"],...W.sites.map(x=>[x.n,x.rq,x.dl,(x.dl/x.rq*100).toFixed(1),x.ns,x.hrs]),["All sites",t.rq,t.dl,(t.dl/t.rq*100).toFixed(1),t.ns,t.hrs]];
+$("#rp-csv").onclick=()=>{const {W,t}=drawReport(),rows=[["Site","Requested","Delivered","Fill %","Extras worked","No-shows","Hours"],...W.sites.map(x=>[x.n,x.rq,x.dl,(x.dl/x.rq*100).toFixed(1),x.ex,x.ns,x.hrs]),["All sites",t.rq,t.dl,(t.dl/t.rq*100).toFixed(1),t.ex,t.ns,t.hrs]];
  const csv=rows.map(r=>r.map(c=>`"${String(c).replace(/"/g,'""')}"`).join(",")).join("\n"),fn=`Evri-DHL-weekly-report-w-c-${iso(rpMon)}.csv`;
  if(window.claude?.use){window.claude.use("downloads").then(d=>d?d.save({filename:fn,data:csv}).then(()=>toast("Weekly report downloaded"),()=>{}):toast("Download not available here")).catch(()=>{});return}
  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([csv],{type:"text/csv"}));a.download=fn;document.body.append(a);a.click();a.remove();toast("Weekly report downloaded")};

@@ -20,6 +20,7 @@ const LABEL: Record<string, string> = {
   depot: 'added a new depot',
   meet: 'wants to meet',
   branch: 'sent a new branch',
+  keep: 'kept extras on',
 };
 
 // A light brake so a stuck button or a bot can't flood the admins' phones.
