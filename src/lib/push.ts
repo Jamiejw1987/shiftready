@@ -8,7 +8,7 @@ import webpush from 'web-push';
  * Each admin turns it on per device on the Alerts page and picks which alerts they want.
  */
 
-export type PushKind = 'signins' | 'missing' | 'test' | 'report' | 'weekly';
+export type PushKind = 'signins' | 'missing' | 'test' | 'report' | 'weekly' | 'demo';
 export type PushMessage = { title: string; body: string; url?: string; tag?: string };
 
 let cached: { publicKey: string; privateKey: string } | null = null;

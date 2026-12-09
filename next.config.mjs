@@ -11,6 +11,10 @@ const nextConfig = {
       { source: '/apply', destination: '/join', permanent: false },
     ];
   },
+  // The Evri/DHL client demo: a static page at a clean address. Anyone with the link can open it.
+  async rewrites() {
+    return [{ source: '/evri-dhl', destination: '/demo/evri-dhl.html' }];
+  },
   async headers() {
     return [
       {
